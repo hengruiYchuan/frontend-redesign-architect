@@ -2,7 +2,7 @@
 
 English | [简体中文](./README.zh-CN.md)
 
-An AI Agent Skill that leads an end-to-end **frontend UI/UX redesign workflow** from live web apps or existing screenshots—**without needing reference images** and **without directly touching local source code**.
+An AI Agent Skill that leads an end-to-end **frontend UI/UX redesign workflow** from live full-stack web apps or existing screenshots—**without needing reference images** and **without directly touching local source code**.
 
 Built to eliminate three common AI frontend failure modes:
 1. **AI Slop** (blue-purple gradients, neon glassmorphism, card-in-card nesting, duplicate controls, dead-end drawers).
@@ -11,9 +11,10 @@ Built to eliminate three common AI frontend failure modes:
 
 ## Core Workflow
 
-1. **Step -1 — Live Browser Capture & Render Telemetry (Optional Pre-Flight)** (`references/live-browser-capture.md`)
-   - Tool-agnostic: works with `ego-browser`, Playwright MCP, Chrome DevTools MCP, or Puppeteer when a live URL is available—and gracefully falls back to user-uploaded screenshots otherwise.
-   - Locks a standard `1440×900` (`dpr=1`) viewport to prevent Windows DPI cropping, captures every core route + key interactive state, and runs a lightweight JS probe (`document.fonts`, computed `fontFamily`, horizontal overflow, duplicate buttons, native `<select>` audit).
+1. **Step -1 — Codebase Discovery & Multi-Role Live Browser Capture (Optional Pre-Flight)** (`references/live-browser-capture.md`)
+   - **Read-only route & role discovery**: Scans routes, portals/roles (e.g. standard user, admin, third-party staff workbench), and UI states from the codebase first so nothing hidden behind auth or secondary portals is missed.
+   - **Permission-gated test setup**: Explicitly confirms a non-production/test environment and requests user permission before initializing per-role test accounts, seeding sample data, or topping up test quota/credits needed to capture gated screens.
+   - **Tool-agnostic capture + JS telemetry**: Works with `ego-browser`, Playwright MCP, Chrome DevTools MCP, or Puppeteer at a locked `1440×900` (`dpr=1`) viewport (gracefully falling back to user-uploaded screenshots when unavailable), capturing every role's routes & key UI states while running a lightweight JS probe (`document.fonts`, computed `fontFamily`, horizontal overflow, duplicate buttons, native `<select>` audit).
 2. **Step 0 — Product Interrogation & Scale Audit** (`references/product-interrogation.md`)
    - Scans existing screenshots for 5 legacy IA red flags (uncollapsible chrome, cross-page duplication, 1,000+ scale collapse, duplicate buttons, broken reading flows).
    - Asks only about **user intent, high-frequency workflow, and data scale**—never outsources UI design choices to the user.
@@ -26,7 +27,7 @@ Built to eliminate three common AI frontend failure modes:
 6. **Step 4 — Automated Slop Audit + Interaction Gate + Rendered Visual Self-Critique** (`scripts/slop_audit.py`)
    - Runs `python3 scripts/slop_audit.py <prototype.html>` before handoff.
 7. **Step 5 — Copy-Pasteable Local AI Refactor Instructions + Post-Refactor Visual Verification Gate**
-   - Generates structured, boundary-safe implementation prompts for Claude Code, Cursor, Codex, etc., bundled with a mandatory post-refactor browser screenshot + render telemetry check.
+   - Generates structured, boundary-safe implementation prompts for Claude Code, Cursor, Codex, etc., bundled with a mandatory post-refactor multi-role browser screenshot + render telemetry check.
 
 ## Repository Structure
 
@@ -34,7 +35,7 @@ Built to eliminate three common AI frontend failure modes:
 frontend-redesign-architect/
 ├── SKILL.md                             # Main skill instructions & end-to-end workflow
 ├── references/
-│   ├── live-browser-capture.md          # Optional live browser capture, JS telemetry probe & post-refactor visual gate
+│   ├── live-browser-capture.md          # Codebase route/role discovery, multi-role live capture, JS probe & post-refactor visual gate
 │   ├── product-interrogation.md         # Step 0 intent discovery & interaction logic gate
 │   ├── master-archetypes.md             # Zero-reference 9/10 craft archetypes
 │   ├── anti-slop-floor.md               # Hard engineering floor & physical light/geometry rules

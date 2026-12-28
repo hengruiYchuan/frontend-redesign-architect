@@ -11,9 +11,10 @@
 
 ## 核心工作流
 
-1. **Step -1 — 实景浏览器自动采图与渲染探针（可选前置）**（`references/live-browser-capture.md`）
-   - **工具无关、自动降级**：当环境具备任意浏览器工具（如 `ego-browser`、Playwright MCP、Chrome DevTools MCP 等）且提供了可访问预览 URL 时，自动遍历所有核心路由与关键交互态截全套实景图；无浏览器工具时自动无感退回用户上传截图模式。
-   - **锁定视口 + 渲染探针**：固定 `1440×900`（`dpr=1`）规避 Windows DPI 截图裁切，并顺手执行轻量 JS 探针，抓取真实加载字体（`document.fonts`）、计算字体、横向溢出、重复控件与原生 `<select>`。
+1. **Step -1 — 代码摸底与多角色全状态实景采图（可选前置）**（`references/live-browser-capture.md`）
+   - **先读代码再开浏览器**：只读扫描项目路由表、多身份入口（如普通用户端、管理员后台、第三方工作人员工作台）与页面状态，先列出《全站采图清单》，避免盲抓漏页。
+   - **环境安全与权限门禁**：绝不擅自写库——先向用户确认当前为本地/测试环境，申请授权后按角色初始化测试账号，并在需要额度/余额才能展开的页面前询问是否允许加测试额度与演示数据，确保**截图覆盖全站所有角色与状态**。
+   - **工具无关 + 渲染探针**：支持 `ego-browser`、Playwright MCP、Chrome DevTools MCP 等（无浏览器时自动降级为上传截图模式），锁定 `1440×900`（`dpr=1`）规避 Windows DPI 裁切，并顺手执行轻量 JS 探针（真实加载字体、横向溢出、重复控件、原生 `<select>`）。
 2. **Step 0 — 目的调研与旧骨架审计**（`references/product-interrogation.md`）
    - 对现有页面做 5 大结构红旗扫描（不可折叠壳层、跨页同构、千条规模崩塌、重复按钮、阅读断层）。
    - **只问目的、高频动线与数据规模**，绝不把「要抽屉还是表格」这类设计选择题甩给用户。
@@ -26,7 +27,7 @@
 6. **Step 4 — 自动扫雷 + 交互逻辑走查 + 真实渲染视觉自检**（`scripts/slop_audit.py`）
    - 交付原型前强制运行 `python3 scripts/slop_audit.py <prototype.html>` 并做逐路径交互点测。
 7. **Step 5 — 本地编程 AI 改造指令 + 改后实景视觉验收门禁**
-   - 原型定稿后，生成可直接发给 Claude Code / Cursor / Codex 的结构化改造指令（含克制的 React Bits 组件选型），并附上强制性的**改后实景浏览器复截与探针验收门禁**，形成首尾闭环。
+   - 原型定稿后，生成可直接发给 Claude Code / Cursor / Codex 的结构化改造指令（含克制的 React Bits 组件选型），并附上强制性的**改后多角色实景复截与探针验收门禁**，形成首尾闭环。
 
 ## 仓库目录结构
 
@@ -34,7 +35,7 @@
 frontend-redesign-architect/
 ├── SKILL.md                             # 技能主指令与端到端工作流
 ├── references/
-│   ├── live-browser-capture.md          # 实景浏览器采图、JS 渲染探针与改后验收门禁
+│   ├── live-browser-capture.md          # 代码摸底、多角色实景采图、JS 探针与改后验收门禁
 │   ├── product-interrogation.md         # Step 0 目的调研铁律与交互逻辑硬门禁
 │   ├── master-archetypes.md             # 零参考图 9 分工艺原型引擎
 │   ├── anti-slop-floor.md               # 反 AI 味工程底线、物理光照与同心圆角法则
