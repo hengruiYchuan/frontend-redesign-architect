@@ -347,6 +347,41 @@
       background: var(--bg-canvas); border: 1px solid var(--border-strong); color: var(--text-primary);
       border-radius: 6px; padding: 4px 8px; font-size: 12px; outline: none;
     }
+    /* v8.4 Precision Picking Hover + Layer Chips + Demo Subbar */
+    .demo-hover-box {
+      position: absolute; border: 2px solid #38BDF8; background: rgba(56,189,248,0.14);
+      border-radius: 4px; pointer-events: none; z-index: 17; display: none;
+      box-shadow: 0 0 0 1px rgba(0,0,0,0.45);
+    }
+    .demo-hover-box.is-bg {
+      border: 2px dashed var(--human); background: rgba(245,158,11,0.10);
+    }
+    .demo-hover-tag {
+      position: absolute; pointer-events: none; z-index: 18; display: none;
+      background: rgba(15,18,24,0.94); border: 1px solid #38BDF8; color: #E0F2FE;
+      padding: 2px 8px; border-radius: 6px; font-size: 11px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      white-space: nowrap; max-width: 360px; overflow: hidden; text-overflow: ellipsis;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.45);
+    }
+    .demo-hover-tag.is-bg { border-color: var(--human); color: #FDE68A; }
+    .layer-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+    .layer-chip {
+      border: 1px solid #374151; background: #191E27; color: #CBD5E1;
+      border-radius: 999px; padding: 2px 9px; font-size: 10.5px; cursor: pointer;
+      max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .layer-chip:hover { border-color: #60A5FA; color: #E0F2FE; }
+    .layer-chip.active {
+      border-color: var(--human); background: rgba(245,158,11,0.18); color: #FDE68A; font-weight: 600;
+    }
+    .role-btn {
+      border: 1px solid #2C3443; background: #161A22; color: #CBD5E1;
+      border-radius: 999px; padding: 4px 11px; font-size: 12px; font-weight: 500; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+    }
+    .role-btn:hover { border-color: #4B5563; color: #fff; }
+    .role-btn.active { border-color: var(--accent); background: rgba(227,99,69,0.22); color: #FFB4A2; font-weight: 600; }
+    .demo-subbar-label { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
     @media (max-width: 1520px) {
       .brand-sub { display: none; }
       .topbar .btn { padding: 4px 7px; }
@@ -423,6 +458,16 @@
           </div>
         </div>
 
+        <div class="subbar hidden" id="demoSubBar">
+          <div class="row" id="demoRoleBar" style="flex-wrap:wrap;"></div>
+          <div class="row" style="gap:6px;flex-wrap:wrap;">
+            <span class="demo-subbar-label">直达页面</span>
+            <button class="btn-outline" id="demoPrevScreenBtn" title="上一页">◀</button>
+            <select id="demoScreenSel" style="min-width:156px;max-width:220px;"></select>
+            <button class="btn-outline" id="demoNextScreenBtn" title="下一页">▶</button>
+          </div>
+        </div>
+
         <!-- 1. Topology Infinite Canvas -->
         <div class="viewport pan" id="topoViewport">
           <div class="world" id="canvasWorld">
@@ -488,6 +533,8 @@
             <div class="demo-stage-shell" id="demoStageShell">
               <iframe class="embed-iframe" id="demoFrame" title="Interactive Prototype"></iframe>
               <div class="demo-annot-layer" id="demoAnnotLayer" tabindex="-1">
+                <div class="demo-hover-box" id="demoHoverBox"></div>
+                <div class="demo-hover-tag" id="demoHoverTag"></div>
                 <div class="demo-annot-pins" id="demoAnnotPins"></div>
                 <div class="box-draft" id="demoBoxDraft"></div>
               </div>
@@ -540,6 +587,10 @@
 
         <div class="insp-foot">
           <div id="footHint" style="font-size:11px;color:var(--text-secondary);line-height:1.5;"></div>
+          <div class="seg" id="promptModeSeg" style="width:100%;display:flex;">
+            <button class="btn" data-prompt-mode="direct-src" style="flex:1;justify-content:center;">直接改源码 (src/)</button>
+            <button class="btn" data-prompt-mode="proto-cow" style="flex:1;justify-content:center;">仅改原型 (锁 src/)</button>
+          </div>
           <button class="btn-primary" id="saveFeedbackBtn">保存批注到工作区 (user-feedback.json)</button>
           <button class="btn-outline" id="copyPromptBtn" style="width:100%;">复制给本地 AI 的按页锁定迭代指令</button>
         </div>
@@ -634,7 +685,12 @@
       },
       curtainPct: 50,
       pending: null,
+      pendingLayers: [],
+      pendingLayerIdx: 0,
       prio: 'must',
+      reviewRole: '',
+      reviewMode: 'mock',
+      promptMode: '',
       loadedProtoKey: '',
       loadedFrames: { specimen: false, demo: false }
     };
@@ -757,6 +813,10 @@
       state.config = data.config || state.config;
       state.versions = data.versions || [];
       state.extras = data.extras || { specimen: '', demo: '', designMd: '' };
+      if (data.reviewSession) {
+        state.reviewRole = data.reviewSession.role || '';
+        state.reviewMode = data.reviewSession.mode || 'mock';
+      }
 
       const hasDesign = Boolean(state.extras.specimen || state.extras.designMd);
       $('navDesignBtn').classList.toggle('hidden', !hasDesign);
@@ -883,6 +943,7 @@
         state.protoRoute = '';
         state.protoTitle = '';
         state.activeFeedbackId = '';
+        state.promptMode = '';
         renderAll();
       });
 
@@ -930,6 +991,7 @@
       $('demoViewport').classList.toggle('hidden', state.viewMode !== 'demo');
       $('compareSubBar').classList.toggle('hidden', !(state.viewMode === 'split' || state.viewMode === 'curtain'));
       $('designSubBar').classList.toggle('hidden', state.viewMode !== 'design');
+      $('demoSubBar').classList.toggle('hidden', !(state.viewMode === 'demo' && hasCurrentProto));
       $('zoomDock').classList.toggle('hidden', !isCamView());
       const showDemoTools = state.viewMode === 'demo' && hasCurrentProto;
       $('annotToggleGroup').classList.toggle('hidden', !(isCamView() || showDemoTools));
@@ -1018,6 +1080,7 @@
       if (ctx.isKnown) state.selectedScreenId = ctx.screenId;
       if (state.viewMode === 'demo' && (changed || !wasInit)) {
         if (changed) state.activeFeedbackId = '';
+        renderDemoSubBar(getVer());
         renderDemoAnnotations(getVer());
         renderInspector(getVer());
       }
@@ -1102,41 +1165,643 @@
       return { scrollX: sx, scrollY: sy };
     }
 
+    const HIT_KIND_LABELS = {
+      'text': '精确文字',
+      'control': '交互控件',
+      'media-bg': '背景图层',
+      'container': '布局容器',
+      'group': '整组框选'
+    };
+    const INLINE_LEAF_TAGS = new Set(['h1','h2','h3','h4','h5','h6','p','span','a','button','label','small','strong','em','code','time','caption','th','td','dt','dd','figcaption','summary','b','i']);
+    const BLOCK_CONTAINER_TAGS = new Set(['div','section','main','article','aside','header','footer','nav','ul','ol','table','form']);
+    const CONTROL_TAGS = new Set(['button','a','input','select','textarea']);
+
+    function isInlineOrLeafText(el) {
+      if (!el || el.nodeType !== 1) return false;
+      const tag = (el.tagName || '').toLowerCase();
+      if (!INLINE_LEAF_TAGS.has(tag)) return false;
+      return !el.querySelector('div, section, main, article, aside, header, footer, nav, ul, ol, table, form');
+    }
+
+    function isControlEl(el) {
+      if (!el || el.nodeType !== 1) return false;
+      const tag = (el.tagName || '').toLowerCase();
+      if (CONTROL_TAGS.has(tag)) return true;
+      const role = (el.getAttribute('role') || '').toLowerCase();
+      return ['button', 'tab', 'switch', 'link', 'menuitem', 'option', 'checkbox', 'radio'].includes(role);
+    }
+
+    function getDirectText(el) {
+      if (!el || el.nodeType !== 1) return '';
+      const tag = (el.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea') {
+        const v = (el.value || el.getAttribute('placeholder') || el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+        return v.slice(0, 40);
+      }
+      if (isInlineOrLeafText(el) || isControlEl(el)) {
+        const inner = String(el.innerText || '').replace(/\s+/g, ' ').trim();
+        if (inner) return inner.slice(0, 40);
+        const aria = (el.getAttribute('aria-label') || el.getAttribute('title') || el.getAttribute('alt') || '').replace(/\s+/g, ' ').trim();
+        return aria.slice(0, 40);
+      }
+      let direct = '';
+      for (const n of el.childNodes) {
+        if (n.nodeType === 3) direct += ' ' + (n.nodeValue || '');
+      }
+      return direct.replace(/\s+/g, ' ').trim().slice(0, 40);
+    }
+
+    function buildSelector(el) {
+      if (!el || el.nodeType !== 1) return '';
+      const elTag = (el.tagName || '').toLowerCase();
+      const id = el.id || '';
+      const className = typeof el.className === 'string' ? el.className.trim() : '';
+      const clsList = className ? className.split(/\s+/).filter(Boolean).slice(0, 3) : [];
+      return elTag + (id ? '#' + id : '') + (clsList.length ? '.' + clsList.join('.') : '');
+    }
+
+    function buildDomPath(el) {
+      const parts = [];
+      let cur = el;
+      let depth = 0;
+      while (cur && cur.nodeType === 1 && depth < 4) {
+        const tag = (cur.tagName || '').toLowerCase();
+        if (tag === 'body' || tag === 'html') break;
+        parts.unshift(buildSelector(cur));
+        cur = cur.parentElement;
+        depth++;
+      }
+      return parts.join(' > ');
+    }
+
+    function detectThemeState(doc, win) {
+      try {
+        const root = doc.documentElement;
+        const body = doc.body;
+        const explicit = (root && (root.dataset.theme || root.getAttribute('data-theme')))
+          || (body && (body.dataset.theme || body.getAttribute('data-theme')));
+        if (explicit) return String(explicit).trim();
+        const cls = `${root?.className || ''} ${body?.className || ''}`.toLowerCase();
+        if (/\bdark\b/.test(cls)) return 'dark';
+        if (/\blight\b/.test(cls)) return 'light';
+        const bg = win.getComputedStyle(body || root).backgroundColor || '';
+        const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+        if (m) {
+          const lum = 0.299 * +m[1] + 0.587 * +m[2] + 0.114 * +m[3];
+          return lum < 128 ? 'dark' : 'light';
+        }
+      } catch (e) {}
+      return 'unknown';
+    }
+
+    function isNoiseBgImage(bgVal) {
+      if (!bgVal || bgVal === 'none') return true;
+      const lower = String(bgVal).toLowerCase();
+      if (!lower.includes('url(')) return true;
+      if (lower.includes('feturbulence') || lower.includes('noise') || lower.includes('grain')) return true;
+      if (lower.includes('data:image/svg+xml') && lower.length < 700) return true;
+      return false;
+    }
+
+    function extractUrlFromBg(bgVal) {
+      const m = String(bgVal || '').match(/url\((['"]?)(.*?)\1\)/i);
+      if (!m || !m[2]) return '';
+      const raw = m[2].trim();
+      try {
+        const u = new URL(raw, window.location.origin);
+        return u.origin === window.location.origin ? (u.pathname + u.search) : raw;
+      } catch (e) {
+        return raw.slice(0, 140);
+      }
+    }
+
+    function extractBgMediaInfo(el, win) {
+      if (!el || el.nodeType !== 1) return null;
+      const tag = (el.tagName || '').toLowerCase();
+      const rect = el.getBoundingClientRect();
+      if (rect.width < 20 || rect.height < 20) return null;
+      const cs = win.getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity || '1') < 0.05) return null;
+      if (tag === 'img') {
+        if (el.closest('button, a, [role="button"]') && rect.width < 120 && rect.height < 120) return null;
+        const srcRaw = el.currentSrc || el.getAttribute('src') || '';
+        let src = srcRaw;
+        try {
+          const u = new URL(srcRaw, window.location.origin);
+          src = u.origin === window.location.origin ? (u.pathname + u.search) : srcRaw;
+        } catch (e) {}
+        return { el, src: src || 'img' };
+      }
+      if (tag === 'video' || tag === 'canvas') {
+        const srcRaw = el.currentSrc || el.getAttribute('poster') || tag;
+        return { el, src: srcRaw };
+      }
+      if (!isNoiseBgImage(cs.backgroundImage)) {
+        const src = extractUrlFromBg(cs.backgroundImage);
+        if (src) return { el, src };
+      }
+      return null;
+    }
+
+    function findBackdropMediaAtPoint(doc, win, ix, iy, stack) {
+      const seen = new Set();
+      for (const el of (stack || [])) {
+        if (!el || el.nodeType !== 1) continue;
+        seen.add(el);
+        const info = extractBgMediaInfo(el, win);
+        if (info) return info;
+      }
+      try {
+        const nodes = doc.querySelectorAll('img, video, canvas, [class*="backdrop"], [class*="bg"], [style*="background-image"]');
+        let best = null;
+        let bestScore = -1;
+        for (const el of nodes) {
+          if (seen.has(el)) continue;
+          const r = el.getBoundingClientRect();
+          if (ix < r.left || ix > r.right || iy < r.top || iy > r.bottom) continue;
+          const info = extractBgMediaInfo(el, win);
+          if (!info) continue;
+          const isImg = (el.tagName || '').toLowerCase() === 'img';
+          const score = (isImg ? 1000 : 100) + Math.min(500, (r.width * r.height) / 5000);
+          if (score > bestScore) { bestScore = score; best = info; }
+        }
+        return best;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function findNearbyLeafText(container, win, ix, iy, maxDist = 10) {
+      if (!container || container.nodeType !== 1) return null;
+      let best = null;
+      let bestDist = maxDist + 1;
+      try {
+        const nodes = container.querySelectorAll('h1, h2, h3, h4, h5, h6, p, span, label, a, button');
+        for (const el of nodes) {
+          if (!isInlineOrLeafText(el) && !isControlEl(el)) continue;
+          const txt = getDirectText(el);
+          if (!txt) continue;
+          const cs = win.getComputedStyle(el);
+          if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity || '1') < 0.05) continue;
+          const r = el.getBoundingClientRect();
+          if (r.width < 4 || r.height < 4) continue;
+          const dx = Math.max(r.left - ix, 0, ix - r.right);
+          const dy = Math.max(r.top - iy, 0, iy - r.bottom);
+          const dist = Math.hypot(dx, dy);
+          if (dist <= maxDist && dist < bestDist) {
+            bestDist = dist;
+            best = el;
+          }
+        }
+      } catch (e) {}
+      return best;
+    }
+
+    function classifyElHitKind(el, win, overrideKind = '') {
+      if (overrideKind) return overrideKind;
+      if (!el || el.nodeType !== 1) return 'container';
+      if (isControlEl(el)) return 'control';
+      const bgInfo = extractBgMediaInfo(el, win);
+      const dt = getDirectText(el);
+      if (bgInfo && !dt) return 'media-bg';
+      if (isInlineOrLeafText(el) && dt) return 'text';
+      if (bgInfo) return 'media-bg';
+      return 'container';
+    }
+
+    function buildLayerRecord(el, win, opts = {}) {
+      if (!el || el.nodeType !== 1) return null;
+      const elTag = (el.tagName || '').toLowerCase();
+      const id = el.id || '';
+      const className = typeof el.className === 'string' ? el.className.trim() : '';
+      const selector = buildSelector(el);
+      const domPath = buildDomPath(el);
+      const hitKind = classifyElHitKind(el, win, opts.hitKind || '');
+      const hitKindLabel = HIT_KIND_LABELS[hitKind] || '布局容器';
+      const directText = hitKind === 'media-bg' ? '' : (opts.directText !== undefined ? opts.directText : getDirectText(el));
+      const bgImageSrc = opts.bgImageSrc !== undefined
+        ? opts.bgImageSrc
+        : (hitKind === 'media-bg' ? (extractBgMediaInfo(el, win)?.src || '') : '');
+      const boxItems = Array.isArray(opts.boxItems) ? opts.boxItems : undefined;
+      const r = el.getBoundingClientRect();
+      const rect = { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) };
+      let summary = `${hitKindLabel} · ${selector}`;
+      if (hitKind === 'group' && boxItems && boxItems.length) {
+        summary += `（含 ${boxItems.length} 项）`;
+      } else if (hitKind === 'media-bg' && bgImageSrc) {
+        const shortSrc = bgImageSrc.length > 42 ? '…' + bgImageSrc.slice(-40) : bgImageSrc;
+        summary += ` [${shortSrc}]`;
+      } else if (directText) {
+        summary += ` 「${directText}」`;
+      }
+      return {
+        hitKind,
+        hitKindLabel,
+        tag: elTag,
+        id,
+        className,
+        selector,
+        domPath,
+        directText,
+        text: directText,
+        bgImageSrc: bgImageSrc || undefined,
+        boxItems,
+        summary,
+        _rect: rect,
+        _nearby: Boolean(opts.nearby)
+      };
+    }
+
+    function stripLayerInternal(layer) {
+      if (!layer) return null;
+      const clean = { ...layer };
+      delete clean._rect;
+      delete clean._nearby;
+      if (!clean.bgImageSrc) delete clean.bgImageSrc;
+      if (!clean.boxItems || !clean.boxItems.length) delete clean.boxItems;
+      return clean;
+    }
+
+    function pushUniqueLayer(list, rec) {
+      if (!rec) return;
+      const key = `${rec.hitKind}::${rec.domPath || rec.selector}`;
+      if (list.some(x => `${x.hitKind}::${x.domPath || x.selector}` === key)) return;
+      list.push(rec);
+    }
+
     function extractDemoTarget(ix, iy) {
       const frame = $('demoFrame');
       try {
         const win = frame.contentWindow;
         const doc = frame.contentDocument;
-        if (!win || !doc) return { targetElement: null, scrollX: 0, scrollY: 0 };
-        let el = doc.elementFromPoint(ix, iy);
-        if (!el) return { targetElement: null, ...getDemoScroll(null, win, doc) };
-        const tag = (el.tagName || '').toLowerCase();
-        if (['svg', 'path', 'circle', 'rect', 'line', 'polyline', 'polygon', 'g', 'use'].includes(tag)) {
-          const interactive = el.closest('button, a, [role="button"], [role="tab"], label');
-          if (interactive) el = interactive;
+        if (!win || !doc) return { targetElement: null, layers: [], hoverRect: null, scrollX: 0, scrollY: 0, viewportPx: '', themeState: '' };
+        const viewportPx = `${Math.round(win.innerWidth || frame.clientWidth || 0)}×${Math.round(win.innerHeight || frame.clientHeight || 0)}`;
+        const themeState = detectThemeState(doc, win);
+        const stack = typeof doc.elementsFromPoint === 'function' ? doc.elementsFromPoint(ix, iy) : [doc.elementFromPoint(ix, iy)].filter(Boolean);
+        let topEl = stack[0] || null;
+        if (!topEl) return { targetElement: null, layers: [], hoverRect: null, ...getDemoScroll(null, win, doc), viewportPx, themeState };
+
+        const svgTags = ['svg', 'path', 'circle', 'rect', 'line', 'polyline', 'polygon', 'g', 'use'];
+        if (svgTags.includes((topEl.tagName || '').toLowerCase())) {
+          const interactive = topEl.closest('button, a, [role="button"], [role="tab"], label');
+          if (interactive) topEl = interactive;
         }
-        const candidates = [el.innerText, el.textContent, el.getAttribute('aria-label'), el.getAttribute('placeholder'), el.getAttribute('alt'), el.getAttribute('title')];
-        let rawText = '';
-        for (const c of candidates) {
-          const norm = String(c || '').replace(/\s+/g, ' ').trim();
-          if (norm) { rawText = norm; break; }
+
+        const layers = [];
+        const parentCtrl = !isControlEl(topEl) ? topEl.closest('button, a, [role="button"], [role="tab"], [role="switch"]') : null;
+        const topKind = classifyElHitKind(topEl, win);
+        const topDirectText = getDirectText(topEl);
+
+        if (parentCtrl) {
+          pushUniqueLayer(layers, buildLayerRecord(parentCtrl, win, { hitKind: 'control' }));
+          if (isInlineOrLeafText(topEl) && topDirectText) {
+            pushUniqueLayer(layers, buildLayerRecord(topEl, win, { hitKind: 'text' }));
+          }
+        } else if (topKind === 'container' && !topDirectText) {
+          const nearby = findNearbyLeafText(topEl, win, ix, iy, 8);
+          const bgMedia = findBackdropMediaAtPoint(doc, win, ix, iy, stack);
+          if (nearby) {
+            pushUniqueLayer(layers, buildLayerRecord(nearby, win, { nearby: true }));
+          }
+          if (bgMedia) {
+            pushUniqueLayer(layers, buildLayerRecord(bgMedia.el, win, { hitKind: 'media-bg', bgImageSrc: bgMedia.src }));
+          }
+          pushUniqueLayer(layers, buildLayerRecord(topEl, win, { hitKind: 'container', directText: '' }));
+        } else {
+          pushUniqueLayer(layers, buildLayerRecord(topEl, win));
         }
-        const text = rawText.slice(0, 30);
-        const elTag = (el.tagName || '').toLowerCase();
-        const id = el.id || '';
-        const className = typeof el.className === 'string' ? el.className.trim() : '';
-        const clsList = className ? className.split(/\s+/).filter(Boolean).slice(0, 4) : [];
-        const selector = elTag + (id ? '#' + id : '') + (clsList.length ? '.' + clsList.join('.') : '');
-        const summary = selector + (text ? ` 「${text}」` : '');
-        const scroll = getDemoScroll(el, win, doc);
+
+        // Add additional meaningful layers from z-stack (up to 4 choices)
+        for (const el of stack.slice(1)) {
+          if (layers.length >= 4) break;
+          const tag = (el.tagName || '').toLowerCase();
+          if (tag === 'html' || tag === 'body') continue;
+          const bg = extractBgMediaInfo(el, win);
+          if (bg) {
+            pushUniqueLayer(layers, buildLayerRecord(bg.el, win, { hitKind: 'media-bg', bgImageSrc: bg.src }));
+          } else if (isControlEl(el)) {
+            pushUniqueLayer(layers, buildLayerRecord(el, win, { hitKind: 'control' }));
+          } else if (BLOCK_CONTAINER_TAGS.has(tag) && layers.length < 3) {
+            pushUniqueLayer(layers, buildLayerRecord(el, win, { hitKind: 'container', directText: getDirectText(el) }));
+          }
+        }
+        if (!layers.some(l => l.hitKind === 'media-bg')) {
+          const bgMedia = findBackdropMediaAtPoint(doc, win, ix, iy, stack);
+          if (bgMedia && layers.length < 4) {
+            pushUniqueLayer(layers, buildLayerRecord(bgMedia.el, win, { hitKind: 'media-bg', bgImageSrc: bgMedia.src }));
+          }
+        }
+
+        const primary = layers[0] || buildLayerRecord(topEl, win);
+        const scroll = getDemoScroll(topEl, win, doc);
         return {
-          targetElement: { tag: elTag, id, className, selector, text, summary },
+          targetElement: stripLayerInternal(primary),
+          layers: layers.map(stripLayerInternal),
+          hoverRect: primary ? primary._rect : null,
           scrollX: scroll.scrollX,
-          scrollY: scroll.scrollY
+          scrollY: scroll.scrollY,
+          viewportPx,
+          themeState
         };
       } catch (e) {
-        return { targetElement: null, scrollX: 0, scrollY: 0 };
+        return { targetElement: null, layers: [], hoverRect: null, scrollX: 0, scrollY: 0, viewportPx: '', themeState: '' };
       }
+    }
+
+    function findLowestCommonAncestor(els, doc) {
+      if (!els.length) return null;
+      if (els.length === 1) return els[0];
+      const getAncestors = el => {
+        const arr = [];
+        let cur = el;
+        while (cur && cur.nodeType === 1) {
+          arr.unshift(cur);
+          if (cur === doc.body) break;
+          cur = cur.parentElement;
+        }
+        return arr;
+      };
+      let common = getAncestors(els[0]);
+      for (let i = 1; i < els.length; i++) {
+        const anc = getAncestors(els[i]);
+        let j = 0;
+        while (j < common.length && j < anc.length && common[j] === anc[j]) j++;
+        common = common.slice(0, j);
+      }
+      return common[common.length - 1] || els[0].parentElement || doc.body;
+    }
+
+    function extractDemoBoxTarget(boxPx) {
+      const frame = $('demoFrame');
+      const cx = (boxPx.left + boxPx.right) / 2;
+      const cy = (boxPx.top + boxPx.bottom) / 2;
+      try {
+        const win = frame.contentWindow;
+        const doc = frame.contentDocument;
+        if (!win || !doc) return extractDemoTarget(cx, cy);
+        const vw = win.innerWidth || frame.clientWidth || 1440;
+        const vh = win.innerHeight || frame.clientHeight || 900;
+        const vpArea = Math.max(1, vw * vh);
+        const viewportPx = `${Math.round(vw)}×${Math.round(vh)}`;
+        const themeState = detectThemeState(doc, win);
+        const candidates = doc.querySelectorAll('button, a, input, select, textarea, h1, h2, h3, h4, h5, h6, p, [role="button"], [role="tab"], [role="listitem"], li, img, video');
+        const rawHits = [];
+        for (const el of candidates) {
+          const cs = win.getComputedStyle(el);
+          if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity || '1') < 0.05) continue;
+          const r = el.getBoundingClientRect();
+          if (r.width < 6 || r.height < 6) continue;
+          const area = r.width * r.height;
+          if (area / vpArea > 0.65) continue;
+          const ix1 = Math.max(boxPx.left, r.left);
+          const iy1 = Math.max(boxPx.top, r.top);
+          const ix2 = Math.min(boxPx.right, r.right);
+          const iy2 = Math.min(boxPx.bottom, r.bottom);
+          if (ix2 <= ix1 || iy2 <= iy1) continue;
+          const inter = (ix2 - ix1) * (iy2 - iy1);
+          const elCx = (r.left + r.right) / 2;
+          const elCy = (r.top + r.bottom) / 2;
+          const centerInside = elCx >= boxPx.left && elCx <= boxPx.right && elCy >= boxPx.top && elCy <= boxPx.bottom;
+          if (inter / area >= 0.25 || centerInside) {
+            rawHits.push(el);
+          }
+        }
+        // Deduplicate elements nested inside an already matched control or matched heading
+        const matched = rawHits.filter(el => !rawHits.some(other => other !== el && other.contains(el) && (isControlEl(other) || /^h[1-6]$/.test((other.tagName || '').toLowerCase()) || (other.tagName || '').toLowerCase() === 'p')));
+
+        const centerHit = extractDemoTarget(cx, cy);
+        if (!matched.length) return centerHit;
+
+        const layers = [];
+        if (matched.length >= 2) {
+          const lca = findLowestCommonAncestor(matched, doc);
+          const boxItems = matched.slice(0, 8).map(el => ({
+            selector: buildSelector(el),
+            tag: (el.tagName || '').toLowerCase(),
+            text: getDirectText(el)
+          }));
+          let groupEl = lca;
+          if (lca && lca.parentElement && lca.parentElement !== doc.body) {
+            const pr = lca.parentElement.getBoundingClientRect();
+            const lr = lca.getBoundingClientRect();
+            const isTightGroup = lca.parentElement.getAttribute('role') === 'group' || (pr.width <= lr.width * 1.35 && pr.height <= lr.height * 2.2);
+            if (isTightGroup) groupEl = lca.parentElement;
+          }
+          if (groupEl) {
+            pushUniqueLayer(layers, buildLayerRecord(groupEl, win, { hitKind: 'group', directText: '', boxItems }));
+          }
+          if (lca && lca !== groupEl) {
+            pushUniqueLayer(layers, buildLayerRecord(lca, win, { hitKind: 'group', directText: '', boxItems }));
+          }
+          if (centerHit.targetElement) {
+            pushUniqueLayer(layers, { ...centerHit.targetElement });
+          }
+          const bgInfo = findBackdropMediaAtPoint(doc, win, cx, cy, doc.elementsFromPoint(cx, cy));
+          if (bgInfo && layers.length < 4) {
+            pushUniqueLayer(layers, buildLayerRecord(bgInfo.el, win, { hitKind: 'media-bg', bgImageSrc: bgInfo.src }));
+          }
+        } else {
+          const only = matched[0];
+          pushUniqueLayer(layers, buildLayerRecord(only, win));
+          if (only.parentElement && only.parentElement !== doc.body) {
+            pushUniqueLayer(layers, buildLayerRecord(only.parentElement, win, { hitKind: 'container', directText: '' }));
+          }
+          const bgInfo = findBackdropMediaAtPoint(doc, win, cx, cy, doc.elementsFromPoint(cx, cy));
+          if (bgInfo && layers.length < 4) {
+            pushUniqueLayer(layers, buildLayerRecord(bgInfo.el, win, { hitKind: 'media-bg', bgImageSrc: bgInfo.src }));
+          }
+        }
+
+        const primary = layers[0] || centerHit.targetElement;
+        const scroll = getDemoScroll(matched[0], win, doc);
+        return {
+          targetElement: stripLayerInternal(primary),
+          layers: layers.map(stripLayerInternal),
+          hoverRect: primary ? primary._rect : null,
+          scrollX: scroll.scrollX,
+          scrollY: scroll.scrollY,
+          viewportPx,
+          themeState
+        };
+      } catch (e) {
+        return extractDemoTarget(cx, cy);
+      }
+    }
+
+    function hideDemoHover() {
+      const hb = $('demoHoverBox');
+      const ht = $('demoHoverTag');
+      if (hb) hb.style.display = 'none';
+      if (ht) ht.style.display = 'none';
+    }
+
+    function inferRoleForScreen(ver, screenId) {
+      const auth = ver && ver.reviewAuth;
+      if (!auth || !Array.isArray(auth.roles) || !auth.roles.length) return '';
+      const sm = getScreen(screenId);
+      const route = String(sm?.route || '');
+      for (const r of auth.roles) {
+        if (Array.isArray(r.screenIds) && r.screenIds.includes(screenId)) return r.id;
+      }
+      for (const r of auth.roles) {
+        if (Array.isArray(r.screenPrefixes) && r.screenPrefixes.some(p => p && (screenId.startsWith(p) || route.includes(p)))) return r.id;
+      }
+      if (route.includes('/creator/')) return auth.roles.find(r => r.id === 'creator')?.id || '';
+      if (route.includes('/partner/')) return auth.roles.find(r => r.id === 'partner')?.id || '';
+      if (route.includes('/admin/')) return auth.roles.find(r => r.id === 'admin')?.id || '';
+      return auth.roles[0].id;
+    }
+
+    async function applyReviewSessionAndNavigate(ver, targetRoleId, targetRoute, targetScreenId, forceReload = false) {
+      if (!ver) return;
+      const protoSrc = resolveProtoSrc(ver);
+      if (!protoSrc) return;
+      const auth = ver.reviewAuth;
+      const baseUrl = protoSrc.split('#')[0];
+      const hashPart = (targetRoute && targetRoute.startsWith('#')) ? targetRoute : '';
+      const roleObj = auth && Array.isArray(auth.roles) ? auth.roles.find(r => r.id === targetRoleId) : null;
+      const effectiveRole = roleObj ? roleObj.id : (targetRoleId || '');
+      const roleChanged = Boolean(auth) && (effectiveRole !== (state.reviewRole || 'guest') || forceReload);
+
+      if (auth && !isStaticMode) {
+        try {
+          await fetch('/api/review-session', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ version: ver.id, role: effectiveRole, mode: state.reviewMode || auth.defaultMode || 'mock' })
+          });
+        } catch (e) {}
+        if (auth.storageKey) {
+          try {
+            if (roleObj && roleObj.session != null) {
+              window.localStorage.setItem(auth.storageKey, JSON.stringify(roleObj.session));
+            } else {
+              window.localStorage.removeItem(auth.storageKey);
+            }
+          } catch (e) {}
+        }
+        state.reviewRole = effectiveRole === 'guest' ? '' : effectiveRole;
+      }
+
+      const frame = $('demoFrame');
+      const protoKey = `${ver.id}::${protoSrc}`;
+      const fullUrl = baseUrl + hashPart;
+      let hasLiveDoc = false;
+      try {
+        hasLiveDoc = Boolean(frame.getAttribute('src')) && Boolean(frame.contentWindow?.location?.href) && frame.contentWindow.location.href !== 'about:blank';
+      } catch (e) {}
+
+      if (state.loadedProtoKey !== protoKey || !hasLiveDoc) {
+        state.loadedProtoKey = protoKey;
+        frame.src = fullUrl;
+      } else {
+        try {
+          const win = frame.contentWindow;
+          if (win && win.location) {
+            if (roleChanged) {
+              if (typeof win.history?.replaceState === 'function') {
+                win.history.replaceState(null, '', fullUrl);
+              } else if (hashPart) {
+                win.location.hash = hashPart;
+              }
+              win.location.reload();
+            } else if (hashPart) {
+              win.location.hash = hashPart;
+            } else {
+              win.location.href = baseUrl;
+            }
+          } else {
+            frame.src = fullUrl;
+          }
+        } catch (e) {
+          frame.src = fullUrl;
+        }
+      }
+
+      if (targetScreenId) {
+        state.selectedScreenId = targetScreenId;
+        state.protoScreenId = targetScreenId;
+        const sm = getScreen(targetScreenId);
+        state.protoRoute = targetRoute || sm?.route || hashPart || '/';
+        state.protoTitle = sm?.name || targetScreenId;
+      }
+      renderDemoSubBar(ver);
+      renderDemoAnnotations(ver);
+      renderInspector(ver);
+      setTimeout(syncDemoContext, 120);
+    }
+
+    function renderDemoSubBar(ver) {
+      const sub = $('demoSubBar');
+      if (!sub) return;
+      const protoSrc = resolveProtoSrc(ver);
+      const show = state.viewMode === 'demo' && Boolean(protoSrc);
+      sub.classList.toggle('hidden', !show);
+      if (!show) return;
+
+      const roleBar = $('demoRoleBar');
+      const auth = ver && ver.reviewAuth;
+      if (auth && Array.isArray(auth.roles) && auth.roles.length) {
+        const curRole = state.reviewRole || 'guest';
+        let html = '<span class="demo-subbar-label">免登角色</span>';
+        html += auth.roles.map(r => {
+          const active = r.id === curRole || (r.id === 'guest' && !state.reviewRole);
+          return `<button type="button" class="role-btn${active ? ' active' : ''}" data-rev-role="${esc(r.id)}">${esc(r.label || r.id)}</button>`;
+        }).join('');
+        if (auth.mockApiFile && !isStaticMode) {
+          const isMock = (state.reviewMode || 'mock') !== 'live';
+          html += `<button type="button" class="btn-outline" id="demoDataModeBtn" title="切换免登本地演示数据或直连真实后端接口" style="margin-left:4px;${isMock ? 'border-color:rgba(16,185,129,0.55);color:#6EE7B7;' : 'border-color:rgba(245,158,11,0.5);color:#FCD34D;'}">${isMock ? '● 免登演示数据' : '○ 直连后端'}</button>`;
+        }
+        roleBar.innerHTML = html;
+        roleBar.querySelectorAll('[data-rev-role]').forEach(btn => {
+          btn.onclick = () => {
+            const roleId = btn.dataset.revRole;
+            const roleObj = auth.roles.find(r => r.id === roleId);
+            if (!roleObj) return;
+            const targetSid = (Array.isArray(roleObj.screenIds) && roleObj.screenIds[0]) || state.config.screens.find(s => normalizeRouteKey(s.route) === normalizeRouteKey(roleObj.defaultRoute))?.id || '';
+            applyReviewSessionAndNavigate(ver, roleObj.id, roleObj.defaultRoute || '/', targetSid, true);
+            showToast(`已免登切换至「${roleObj.label || roleObj.id}」`);
+          };
+        });
+        const modeBtn = $('demoDataModeBtn');
+        if (modeBtn) {
+          modeBtn.onclick = () => {
+            state.reviewMode = (state.reviewMode || 'mock') === 'mock' ? 'live' : 'mock';
+            const activeRole = state.reviewRole || 'guest';
+            const curScreen = getScreen(state.protoScreenId || state.selectedScreenId);
+            applyReviewSessionAndNavigate(ver, activeRole, state.protoRoute || curScreen?.route || '/', curScreen?.id || '', true);
+            showToast(state.reviewMode === 'mock' ? '已开启免登演示数据（防 401 退登）' : '已切换直连真实后端接口');
+          };
+        }
+      } else {
+        roleBar.innerHTML = '<span class="demo-subbar-label">交互原型实时评审 · 支持桌面 / H5 与 Z 轴图层拾取</span>';
+      }
+
+      const screens = state.config.screens || [];
+      const sel = $('demoScreenSel');
+      const curSid = state.protoScreenId || state.selectedScreenId || (screens[0]?.id || '');
+      sel.innerHTML = screens.map(s => {
+        const rid = inferRoleForScreen(ver, s.id);
+        const rLabel = auth?.roles?.find(r => r.id === rid)?.label || '';
+        const prefix = (rLabel && rid !== 'guest') ? `[${rLabel}] ` : '';
+        return `<option value="${esc(s.id)}">${esc(prefix + s.name)}</option>`;
+      }).join('');
+      if (curSid && screens.some(s => s.id === curSid)) sel.value = curSid;
+      sel.onchange = () => {
+        const s = getScreen(sel.value);
+        if (!s) return;
+        const roleId = inferRoleForScreen(ver, s.id);
+        applyReviewSessionAndNavigate(ver, roleId, s.route || '/', s.id);
+      };
+      const stepScreen = delta => {
+        if (!screens.length) return;
+        const idx = Math.max(0, screens.findIndex(s => s.id === (state.protoScreenId || state.selectedScreenId)));
+        const next = screens[(idx + delta + screens.length) % screens.length];
+        const roleId = inferRoleForScreen(ver, next.id);
+        applyReviewSessionAndNavigate(ver, roleId, next.route || '/', next.id);
+      };
+      $('demoPrevScreenBtn').onclick = () => stepScreen(-1);
+      $('demoNextScreenBtn').onclick = () => stepScreen(1);
     }
 
     function renderDemoAnnotations(ver) {
@@ -1188,6 +1853,62 @@
       $('demoExitAnnotBtn').onclick = () => setToolMode('pan');
       $('demoFrame').addEventListener('load', attachDemoFrameListeners);
       const layer = $('demoAnnotLayer');
+      let isDraggingBox = false;
+      let hoverRaf = 0;
+
+      layer.addEventListener('mousemove', e => {
+        if (state.viewMode !== 'demo' || state.toolMode === 'pan' || isDraggingBox) {
+          hideDemoHover();
+          return;
+        }
+        if (e.target && e.target.closest && e.target.closest('[data-demo-fb-btn]')) {
+          hideDemoHover();
+          return;
+        }
+        const cx = e.clientX, cy = e.clientY;
+        if (hoverRaf) cancelAnimationFrame(hoverRaf);
+        hoverRaf = requestAnimationFrame(() => {
+          hoverRaf = 0;
+          const layerRect = layer.getBoundingClientRect();
+          const frameRect = $('demoFrame').getBoundingClientRect();
+          if (!layerRect.width || !layerRect.height) return;
+          const ix = Math.max(0, Math.min(frameRect.width - 0.5, cx - frameRect.left));
+          const iy = Math.max(0, Math.min(frameRect.height - 0.5, cy - frameRect.top));
+          const hit = extractDemoTarget(ix, iy);
+          const te = hit.targetElement;
+          const hb = $('demoHoverBox');
+          const ht = $('demoHoverTag');
+          if (!te || !hb || !ht) { hideDemoHover(); return; }
+          const isBg = te.hitKind === 'media-bg';
+          hb.className = 'demo-hover-box' + (isBg ? ' is-bg' : '');
+          ht.className = 'demo-hover-tag' + (isBg ? ' is-bg' : '');
+          const offX = frameRect.left - layerRect.left;
+          const offY = frameRect.top - layerRect.top;
+          if (isBg || !hit.hoverRect || (hit.hoverRect.w >= frameRect.width * 0.96 && hit.hoverRect.h >= frameRect.height * 0.96)) {
+            hb.style.left = (offX + 6) + 'px';
+            hb.style.top = (offY + 6) + 'px';
+            hb.style.width = Math.max(0, frameRect.width - 12) + 'px';
+            hb.style.height = Math.max(0, frameRect.height - 12) + 'px';
+          } else {
+            hb.style.left = Math.max(0, offX + hit.hoverRect.x) + 'px';
+            hb.style.top = Math.max(0, offY + hit.hoverRect.y) + 'px';
+            hb.style.width = Math.min(layerRect.width, hit.hoverRect.w) + 'px';
+            hb.style.height = Math.min(layerRect.height, hit.hoverRect.h) + 'px';
+          }
+          hb.style.display = 'block';
+          ht.textContent = te.summary || te.selector || '';
+          ht.style.display = 'block';
+          const relX = cx - layerRect.left;
+          const relY = cy - layerRect.top;
+          const tagW = Math.min(360, ht.offsetWidth || 180);
+          const leftPos = Math.max(8, Math.min(layerRect.width - tagW - 8, relX + 12));
+          const topPos = relY > 36 ? (relY - 30) : (relY + 16);
+          ht.style.left = leftPos + 'px';
+          ht.style.top = Math.max(8, Math.min(layerRect.height - 28, topPos)) + 'px';
+        });
+      });
+      layer.addEventListener('mouseleave', hideDemoHover);
+
       layer.addEventListener('mousedown', e => {
         if (state.viewMode !== 'demo' || state.toolMode === 'pan' || e.button !== 0) return;
         if (e.target && e.target.closest && e.target.closest('[data-demo-fb-btn]')) return;
@@ -1213,13 +1934,21 @@
         };
 
         if (state.toolMode === 'pin') {
+          hideDemoHover();
           const x = clampPct(sx), y = clampPct(sy);
           const pt = toIframePoint(e.clientX, e.clientY);
           const hit = extractDemoTarget(pt.ix, pt.iy);
-          openModal({ ...baseCtx, type: 'pin', x, y, scrollX: hit.scrollX, scrollY: hit.scrollY, targetElement: hit.targetElement });
+          openModal({
+            ...baseCtx, type: 'pin', x, y,
+            scrollX: hit.scrollX, scrollY: hit.scrollY,
+            viewportPx: hit.viewportPx, themeState: hit.themeState,
+            targetElement: hit.targetElement, layers: hit.layers
+          });
           return;
         }
 
+        isDraggingBox = true;
+        hideDemoHover();
         const draft = $('demoBoxDraft');
         draft.style.display = 'block';
         draft.style.left = sx + '%';
@@ -1237,6 +1966,7 @@
           draft.style.height = Math.abs(cy - sy) + '%';
         };
         const up = () => {
+          isDraggingBox = false;
           window.removeEventListener('mousemove', move);
           window.removeEventListener('mouseup', up);
           draft.style.display = 'none';
@@ -1247,19 +1977,30 @@
           if (bw < 3 || bh < 3) {
             const pt = toIframePoint(lastX, lastY);
             const hit = extractDemoTarget(pt.ix, pt.iy);
-            openModal({ ...baseCtx, type: 'pin', x: bx, y: by, scrollX: hit.scrollX, scrollY: hit.scrollY, targetElement: hit.targetElement });
+            openModal({
+              ...baseCtx, type: 'pin', x: bx, y: by,
+              scrollX: hit.scrollX, scrollY: hit.scrollY,
+              viewportPx: hit.viewportPx, themeState: hit.themeState,
+              targetElement: hit.targetElement, layers: hit.layers
+            });
             return;
           }
-          const ptCenter = toIframePoint(
-            layerRect.left + (bx + bw / 2) / 100 * layerRect.width,
-            layerRect.top + (by + bh / 2) / 100 * layerRect.height
-          );
-          let hit = extractDemoTarget(ptCenter.ix, ptCenter.iy);
-          if (hit.targetElement && ['html', 'body'].includes(hit.targetElement.tag)) {
-            const ptStart = toIframePoint(e.clientX, e.clientY);
-            hit = extractDemoTarget(ptStart.ix, ptStart.iy);
-          }
-          openModal({ ...baseCtx, type: 'box', x: bx, y: by, w: bw, h: bh, scrollX: hit.scrollX, scrollY: hit.scrollY, targetElement: hit.targetElement });
+          const ptTL = toIframePoint(layerRect.left + bx / 100 * layerRect.width, layerRect.top + by / 100 * layerRect.height);
+          const ptBR = toIframePoint(layerRect.left + (bx + bw) / 100 * layerRect.width, layerRect.top + (by + bh) / 100 * layerRect.height);
+          const hit = extractDemoBoxTarget({
+            left: Math.min(ptTL.ix, ptBR.ix),
+            top: Math.min(ptTL.iy, ptBR.iy),
+            right: Math.max(ptTL.ix, ptBR.ix),
+            bottom: Math.max(ptTL.iy, ptBR.iy),
+            width: Math.abs(ptBR.ix - ptTL.ix),
+            height: Math.abs(ptBR.iy - ptTL.iy)
+          });
+          openModal({
+            ...baseCtx, type: 'box', x: bx, y: by, w: bw, h: bh,
+            scrollX: hit.scrollX, scrollY: hit.scrollY,
+            viewportPx: hit.viewportPx, themeState: hit.themeState,
+            targetElement: hit.targetElement, layers: hit.layers
+          });
         };
         window.addEventListener('mousemove', move);
         window.addEventListener('mouseup', up);
@@ -1273,7 +2014,9 @@
       const emptyEl = $('demoEmptyState');
       $('demoWrap').classList.toggle('hidden', !hasProto);
       emptyEl.classList.toggle('hidden', hasProto);
+      renderDemoSubBar(ver);
       if (!hasProto) {
+        hideDemoHover();
         $('demoAnnotPins').innerHTML = '';
         $('demoModeBanner').classList.remove('show');
         $('demoEmptyTitle').textContent = `版本 ${ver?.id || ''} 未挂载可交互原型`;
@@ -1291,6 +2034,7 @@
             state.protoRoute = '';
             state.protoTitle = '';
             state.activeFeedbackId = '';
+            state.promptMode = '';
             renderAll();
           };
         }
@@ -1298,15 +2042,22 @@
       }
       const protoKey = `${ver?.id || ''}::${protoSrc}`;
       if (state.loadedProtoKey !== protoKey) {
-        state.loadedProtoKey = protoKey;
         state.protoScreenId = '';
         state.protoRoute = '';
         state.protoTitle = '';
         state.activeFeedbackId = '';
-        $('demoFrame').src = protoSrc;
+        const targetSm = getScreen(state.selectedScreenId);
+        if (ver.reviewAuth && targetSm && targetSm.id) {
+          const targetRole = inferRoleForScreen(ver, targetSm.id);
+          applyReviewSessionAndNavigate(ver, targetRole, targetSm.route || '/', targetSm.id, true);
+        } else {
+          state.loadedProtoKey = protoKey;
+          $('demoFrame').src = protoSrc;
+        }
       }
       const isH5 = state.deviceMode === 'mobile';
       const isAnnot = state.toolMode !== 'pan';
+      if (!isAnnot) hideDemoHover();
       $('demoWrap').className = 'embed-frame-wrap' + (isH5 ? ' h5-shell' : '');
       $('demoFrame').className = 'embed-iframe';
       $('demoStageShell').className = 'demo-stage-shell' + (isH5 ? ' h5-phone' : '') + (isAnnot ? ' annotating' : '');
@@ -1315,8 +2066,8 @@
       $('demoModeBanner').classList.toggle('show', isAnnot);
       if (isAnnot) {
         $('demoModeBannerMsg').textContent = state.toolMode === 'pin'
-          ? '图钉批注模式 · 点击任意位置打点，按 Esc 返回交互'
-          : '框选批注模式 · 拖拽框选区域，按 Esc 返回交互';
+          ? '图钉批注模式 · 悬停高亮目标，点击打点，按 Esc 返回交互'
+          : '框选批注模式 · 拖拽框选区域，自动聚合整组元素，按 Esc 返回交互';
       }
       renderDemoAnnotations(getVer());
       try {
@@ -1530,9 +2281,20 @@
             const coords = f.type === 'box' ? `box(${f.x}%,${f.y}%,${f.w}%×${f.h}%)` : `pin(${f.x}%,${f.y}%)`;
             const scrollMeta = isProto ? ` · 滚动(${f.scrollX || 0},${f.scrollY || 0})` : '';
             const isActive = f.id === state.activeFeedbackId ? ' is-active' : '';
-            const targetLine = isProto && f.targetElement
-              ? `<div class="mono" style="font-size:10px;color:#93C5FD;word-break:break-all;">命中组件：${esc(f.targetElement.summary || f.targetElement.selector || f.targetElement.tag || '')}</div>`
+            const te = f.targetElement;
+            const kindBadge = isProto && te && te.hitKindLabel
+              ? `<span class="badge ${te.hitKind === 'media-bg' ? 'badge-warn' : (te.hitKind === 'group' ? 'badge-lock' : 'badge-upd')}">${esc(te.hitKindLabel)}</span>`
               : '';
+            const targetLine = isProto && te
+              ? `<div class="mono" style="font-size:10px;color:#93C5FD;word-break:break-all;">目标：${esc(te.summary || te.selector || te.tag || '')}</div>`
+              : '';
+            const extraLines = [];
+            if (isProto && te && te.domPath) extraLines.push(`<div class="mono" style="font-size:9.5px;color:var(--text-secondary);word-break:break-all;">路径：${esc(te.domPath)}</div>`);
+            if (isProto && te && te.bgImageSrc) extraLines.push(`<div class="mono" style="font-size:9.5px;color:#FDE68A;word-break:break-all;">背景图：${esc(te.bgImageSrc)}</div>`);
+            if (isProto && te && Array.isArray(te.boxItems) && te.boxItems.length) {
+              const itemsStr = te.boxItems.map(it => it.text ? `${it.selector}「${it.text}」` : it.selector).join(' / ');
+              extraLines.push(`<div class="mono" style="font-size:9.5px;color:#6EE7B7;word-break:break-all;">框内(${te.boxItems.length})：${esc(itemsStr)}</div>`);
+            }
             return `<div class="card fb-card${isActive}" data-fb-id="${esc(f.id)}"${isProto ? ' data-jump-fb="' + esc(f.id) + '"' : ''} style="border-color:rgba(245,158,11,0.35);${isProto ? 'cursor:pointer;' : ''}">
               <div class="row" style="justify-content:space-between;">
                 <strong>评${i+1} · ${esc(sm?.name || f.screenId)}</strong>
@@ -1541,9 +2303,11 @@
               <div class="row" style="gap:4px;flex-wrap:wrap;">
                 <span class="badge badge-warn">${esc(vpLabel)}</span>
                 <span class="badge ${f.priority === 'must' ? 'badge-diag' : (f.priority === 'keep' ? 'badge-lock' : 'badge-upd')}">${esc(prioLabel(f.priority))}</span>
+                ${kindBadge}
               </div>
               <div style="font-size:12px;line-height:1.5;">${esc(f.text)}</div>
               ${targetLine}
+              ${extraLines.join('')}
               <div class="mono" style="font-size:10px;color:var(--text-muted);">${coords}${scrollMeta}</div>
             </div>`;
           }).join('');
@@ -1564,16 +2328,19 @@
             if (f.screenId) state.selectedScreenId = f.screenId;
             if (state.viewMode === 'demo' && f.viewMode === 'prototype') {
               const targetSm = getScreen(f.screenId);
-              const targetRoute = f.route || targetSm?.route || ('#' + f.screenId);
-              if ($('demoFrame').contentWindow) {
+              const targetRoute = targetSm?.route || f.route || ('#' + f.screenId);
+              if (ver.reviewAuth) {
+                const roleId = inferRoleForScreen(ver, f.screenId);
+                applyReviewSessionAndNavigate(ver, roleId, targetRoute, f.screenId);
+              } else if ($('demoFrame').contentWindow) {
                 try {
                   if (targetRoute.startsWith('#')) $('demoFrame').contentWindow.location.hash = targetRoute;
                   else if (targetRoute.startsWith('/')) $('demoFrame').contentWindow.location.href = targetRoute;
                 } catch (err) {}
+                state.protoScreenId = f.screenId;
+                state.protoRoute = targetRoute;
+                state.protoTitle = targetSm?.name || f.screenId;
               }
-              state.protoScreenId = f.screenId;
-              state.protoRoute = targetRoute;
-              state.protoTitle = targetSm?.name || f.screenId;
             }
             renderAll();
             setTimeout(() => {
@@ -1589,9 +2356,22 @@
       const fbAll = ver.userFeedback || [];
       const protoCount = fbAll.filter(f => f.viewMode === 'prototype').length;
       const annPages = [...new Set(fbAll.map(f => getScreen(f.screenId)?.name || f.screenId))];
+      const effMode = getEffectivePromptMode(ver);
+      document.querySelectorAll('[data-prompt-mode]').forEach(b => {
+        b.className = 'btn ' + (b.dataset.promptMode === effMode ? 'active-accent' : '');
+      });
+      $('copyPromptBtn').textContent = effMode === 'direct-src'
+        ? '复制给本地 AI 的定向改源码指令'
+        : '复制给本地 AI 的按页锁定迭代指令';
       $('footHint').textContent = annPages.length
-        ? `当前 ${ver.id} 批注涉及：${annPages.join('、')}${protoCount ? `（含 ${protoCount} 条交互原型批注）` : ''}；下一版将锁定继承其余未批注页面。`
-        : `在画板或交互原型上标注完意见后保存，即可让本地 AI 按页定向生成下一版。`;
+        ? `当前 ${ver.id} 批注涉及：${annPages.join('、')}${protoCount ? `（含 ${protoCount} 条交互原型批注）` : ''}；${effMode === 'direct-src' ? '当前为直改源码模式，仅修改批注页对应 src/。' : '下一版将锁定继承其余未批注页面。'}`
+        : `在画板或交互原型上标注完意见后保存，即可让本地 AI 定向修改。`;
+    }
+
+    function getEffectivePromptMode(ver) {
+      if (state.promptMode === 'direct-src' || state.promptMode === 'proto-cow') return state.promptMode;
+      if (ver && ver.type === 'diagnosis' && ver.prototypeProxyValid) return 'direct-src';
+      return 'proto-cow';
     }
 
     function bindSurfaceEvents(root) {
@@ -1664,25 +2444,67 @@
       });
     }
 
+    function renderModalMeta() {
+      const p = state.pending;
+      const meta = $('modalMeta');
+      if (!p || p.viewMode !== 'prototype') {
+        meta.innerHTML = '';
+        meta.classList.add('hidden');
+        return;
+      }
+      const vpLabel = p.viewport === 'h5' ? 'H5 390×844' : '桌面 1440×900';
+      const te = p.targetElement;
+      const teSummary = te ? (te.summary || te.selector || te.tag || '') : '未命中具体元素';
+      const layers = state.pendingLayers || [];
+      let chipsHtml = '';
+      if (layers.length > 1) {
+        chipsHtml = `<div style="margin-top:4px;"><div style="font-size:10.5px;color:var(--text-muted);">选中目标层（点击可切换）：</div><div class="layer-chips" id="modalLayerChips">` +
+          layers.map((ly, idx) => `<button type="button" class="layer-chip${idx === state.pendingLayerIdx ? ' active' : ''}" data-layer-idx="${idx}" title="${esc(ly.domPath || ly.selector || '')}">${idx === state.pendingLayerIdx ? '✓ ' : ''}${esc(ly.summary || ly.selector || '')}</button>`).join('') +
+          `</div></div>`;
+      }
+      const detailParts = [];
+      if (te && te.domPath) detailParts.push(`<div>DOM 路径：<span class="mono" style="color:#CBD5E1;word-break:break-all;">${esc(te.domPath)}</span></div>`);
+      if (te && te.directText) detailParts.push(`<div>直属文本：<span class="mono" style="color:#E0F2FE;">「${esc(te.directText)}」</span></div>`);
+      if (te && te.bgImageSrc) detailParts.push(`<div>背景资源：<span class="mono" style="color:#FDE68A;word-break:break-all;">${esc(te.bgImageSrc)}</span></div>`);
+      if (te && Array.isArray(te.boxItems) && te.boxItems.length) {
+        const listStr = te.boxItems.map(it => it.text ? `${it.selector}「${it.text}」` : it.selector).join('；');
+        detailParts.push(`<div>框内元素(${te.boxItems.length})：<span class="mono" style="color:#6EE7B7;word-break:break-all;">${esc(listStr)}</span></div>`);
+      }
+      const extraCtx = [
+        p.viewportPx ? `视口=${p.viewportPx}` : '',
+        p.themeState && p.themeState !== 'unknown' ? `主题=${p.themeState}` : '',
+        `滚动=(${p.scrollX || 0},${p.scrollY || 0})`
+      ].filter(Boolean).join(' · ');
+      meta.innerHTML =
+        `<div>来源：交互原型 · ${esc(vpLabel)} · 路由 <span class="mono">${esc(p.route || ('#' + p.screenId))}</span></div>` +
+        `<div>当前目标：<span class="mono" style="color:#93C5FD;word-break:break-all;">${esc(teSummary)}</span></div>` +
+        detailParts.join('') +
+        `<div class="mono" style="font-size:10px;color:var(--text-muted);">${esc(extraCtx)}</div>` +
+        chipsHtml;
+      meta.classList.remove('hidden');
+      meta.querySelectorAll('[data-layer-idx]').forEach(btn => {
+        btn.onclick = () => {
+          const idx = parseInt(btn.dataset.layerIdx, 10);
+          if (!Number.isNaN(idx) && layers[idx]) {
+            state.pendingLayerIdx = idx;
+            state.pending.targetElement = layers[idx];
+            renderModalMeta();
+          }
+        };
+      });
+    }
+
     function openModal(p) {
-      state.pending = p; state.prio = 'must';
+      const { layers, ...cleanPending } = p;
+      state.pending = cleanPending;
+      state.pendingLayers = Array.isArray(layers) ? layers : [];
+      state.pendingLayerIdx = 0;
+      state.prio = 'must';
       document.querySelectorAll('.prio-btn').forEach(b => b.classList.toggle('active-prio', b.dataset.prio === state.prio));
       const titleName = getScreen(p.screenId)?.name || p.screenId;
       $('modalTitle').textContent = `批注「${titleName}」(${state.currentVersionId})`;
       $('modalCoords').textContent = p.type === 'box' ? `${p.x}%, ${p.y}% (${p.w}%×${p.h}%)` : `${p.x}%, ${p.y}%`;
-      const meta = $('modalMeta');
-      if (p.viewMode === 'prototype') {
-        const vpLabel = p.viewport === 'h5' ? 'H5 390×844' : '桌面 1440×900';
-        const te = p.targetElement;
-        const teSummary = te ? (te.summary || te.selector || te.tag || '') : '未命中具体元素';
-        meta.innerHTML = `<div>来源：交互原型 · ${esc(vpLabel)} · 路由 <span class="mono">${esc(p.route || ('#' + p.screenId))}</span></div>` +
-          `<div>命中组件：<span class="mono" style="color:#93C5FD;">${esc(teSummary)}</span></div>` +
-          `<div>滚动偏移：<span class="mono">scrollX=${p.scrollX || 0}, scrollY=${p.scrollY || 0}</span></div>`;
-        meta.classList.remove('hidden');
-      } else {
-        meta.innerHTML = '';
-        meta.classList.add('hidden');
-      }
+      renderModalMeta();
       $('annotInput').value = '';
       $('annotModal').style.display = 'flex';
       setTimeout(() => $('annotInput').focus(), 30);
@@ -1817,6 +2639,12 @@
       if (b.dataset.view === 'demo') {
         state.inspectorTab = 'feedback';
         state.toolMode = 'pan';
+        const ver = getVer();
+        const targetSm = getScreen(state.selectedScreenId);
+        if (ver && ver.reviewAuth && targetSm && state.loadedProtoKey) {
+          const targetRole = inferRoleForScreen(ver, targetSm.id);
+          applyReviewSessionAndNavigate(ver, targetRole, targetSm.route || '/', targetSm.id);
+        }
       }
       renderAll();
       if (isCamView()) setTimeout(() => fitView(false), 30);
@@ -1832,6 +2660,11 @@
     });
     document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => setToolMode(b.dataset.tool));
     document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { state.inspectorTab = b.dataset.tab; renderInspector(getVer()); });
+    document.querySelectorAll('[data-prompt-mode]').forEach(b => b.onclick = () => {
+      state.promptMode = b.dataset.promptMode;
+      renderInspector(getVer());
+      showToast(state.promptMode === 'direct-src' ? '指令模式：直接改源码 (src/)' : '指令模式：仅改原型 (锁 src/)');
+    });
     document.querySelectorAll('.prio-btn').forEach(b => b.onclick = () => {
       state.prio = b.dataset.prio;
       document.querySelectorAll('.prio-btn').forEach(x => x.classList.toggle('active-prio', x.dataset.prio === state.prio));
@@ -1879,6 +2712,7 @@
     $('saveFeedbackBtn').onclick = saveFeedbackToDisk;
     $('copyPromptBtn').onclick = () => {
       const ver = getVer();
+      const effMode = getEffectivePromptMode(ver);
       const nextNum = parseInt(ver.id.replace(/\D/g, '') || '1', 10) + 1;
       const fb = ver.userFeedback || [];
       const byPage = new Map();
@@ -1897,10 +2731,23 @@
             const metaParts = [];
             if (f.viewMode === 'prototype') {
               metaParts.push('来源=交互原型');
-              metaParts.push(`视口=${f.viewport === 'h5' ? 'H5 390×844' : '桌面 1440×900'}`);
+              metaParts.push(`视口=${f.viewport === 'h5' ? 'H5 390×844' : '桌面 1440×900'}${f.viewportPx ? `(${f.viewportPx})` : ''}`);
               metaParts.push(`滚动=(${f.scrollX || 0},${f.scrollY || 0})`);
-              if (f.targetElement && (f.targetElement.summary || f.targetElement.selector)) {
-                metaParts.push(`命中组件=${f.targetElement.summary || f.targetElement.selector}`);
+              if (f.themeState && f.themeState !== 'unknown') metaParts.push(`主题=${f.themeState}`);
+              const te = f.targetElement;
+              if (te) {
+                if (te.hitKind) metaParts.push(`命中类型=${te.hitKindLabel || te.hitKind}(${te.hitKind})`);
+                if (te.selector || te.summary) metaParts.push(`目标=${te.selector || te.summary}`);
+                if (te.domPath) metaParts.push(`DOM路径=${te.domPath}`);
+                const txtVal = te.directText !== undefined ? te.directText : (te.hitKind ? '' : te.text);
+                if (txtVal) metaParts.push(`直属文本=「${txtVal}」`);
+                if (te.bgImageSrc) metaParts.push(`背景资源=${te.bgImageSrc}`);
+                if (Array.isArray(te.boxItems) && te.boxItems.length) {
+                  metaParts.push(`框内元素=[${te.boxItems.map(it => it.text ? `${it.selector}「${it.text}」` : it.selector).join('; ')}]`);
+                }
+                if (!te.hitKind && !te.domPath && te.summary) {
+                  metaParts.push(`命中组件=${te.summary}`);
+                }
               }
             } else {
               metaParts.push('来源=画板截图');
@@ -1912,11 +2759,20 @@
         });
       }
       const untouched = (state.config.screens || []).filter(s => !byPage.has(s.id)).map(s => s.name);
-      const untouchedNote = untouched.length ? `未批注页面（锁定继承）：${untouched.join('、')}。` : '';
-      const prompt = `请读取 .redesign-board/versions/${ver.id}/user-feedback.json 中的全部批注，严格按 Copy-on-Write 按页锁定协议生成 v${nextNum}：仅定向修改有批注的页面并输出到 .redesign-board/versions/v${nextNum}/screens/（同步更新桌面 src 与 H5 mobileSrc），所有未批注页面在 manifest.json 中保持 locked: true 并 inherited_from: "${ver.id}"。严禁修改 src/ 正式业务代码，完成后通知我刷新评审画板。${lines.length ? '\n\n' + lines.join('\n') : ''}${untouchedNote ? '\n\n' + untouchedNote : ''}`;
+      const untouchedNote = untouched.length ? `未批注页面（禁止改动${effMode === 'proto-cow' ? '，锁定继承' : ''}）：${untouched.join('、')}。` : '';
+      const guardrail = [
+        '【安全修改护栏】',
+        '1. 若某条批注命中了布局容器（container）或旧版未细分命中的容器节点，且用户意见含「删除/隐藏/去掉」，严禁盲删整个父容器（例如 div.cinema-hero / section.cinema-left），必须结合坐标百分比、直属文本与周边 DOM 精准定位到目标子元素后再修改。',
+        '2. 若某条批注为框选（box）或命中类型为整组框选（group），必须针对整个组件组/容器及其框内元素清单（boxItems）整体改造，而不仅仅修改居中命中的单个子按钮。',
+        '3. 若命中类型为背景图层（media-bg），请定向替换底层背景图/媒体资源与遮罩层，不要误改前景文案。'
+      ].join('\n');
+      const header = effMode === 'direct-src'
+        ? `请读取 .redesign-board/versions/${ver.id}/user-feedback.json 中的全部批注，直接定向修改前端项目 src/ 对应页面代码（仅修改有批注的页面与组件，严禁改动未批注页面）。修改完成后自检构建，并可按需补拍新版截图到 .redesign-board/versions/v${nextNum}/screens/ 供我对比验收。`
+        : `请读取 .redesign-board/versions/${ver.id}/user-feedback.json 中的全部批注，严格按 Copy-on-Write 按页锁定协议生成 v${nextNum}：仅定向修改有批注的页面并输出到 .redesign-board/versions/v${nextNum}/screens/（同步更新桌面 src 与 H5 mobileSrc），所有未批注页面在 manifest.json 中保持 locked: true 并 inherited_from: "${ver.id}"。严禁修改 src/ 正式业务代码，完成后通知我刷新评审画板。`;
+      const prompt = `${header}${lines.length ? '\n\n' + lines.join('\n') : ''}\n\n${guardrail}${untouchedNote ? '\n\n' + untouchedNote : ''}`;
       copyText(prompt);
       window.__lastCopiedPrompt = prompt;
-      showToast('已复制按页锁定迭代指令（含原型视口与组件摘要）');
+      showToast(effMode === 'direct-src' ? '已复制定向改源码指令（含安全护栏与 Z 轴锚点）' : '已复制按页锁定迭代指令（含安全护栏与 Z 轴锚点）');
     };
 
     document.addEventListener('fullscreenchange', () => {

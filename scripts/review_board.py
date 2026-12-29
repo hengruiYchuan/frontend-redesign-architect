@@ -106,6 +106,80 @@ def get_proxy_map(board_dir: Path) -> dict:
     return result
 
 
+def load_version_mock_api(board_root: Path, ver_id: str):
+    if not re.match(r"^[a-zA-Z0-9._-]+$", ver_id):
+        return "/api/v1", None
+    vdir = (board_root / "versions" / ver_id).resolve()
+    if not vdir.is_relative_to(board_root) or not vdir.is_dir():
+        return "/api/v1", None
+    manifest = load_json_safe(vdir / "manifest.json", None)
+    if not isinstance(manifest, dict):
+        return "/api/v1", None
+    rev = manifest.get("reviewAuth")
+    if not isinstance(rev, dict):
+        return "/api/v1", None
+    mock_rel = str(rev.get("mockApiFile", "") or "").strip()
+    if not mock_rel:
+        return str(rev.get("apiPrefix", "/api/v1") or "/api/v1").rstrip("/") or "/api/v1", None
+    mock_path = (board_root / mock_rel).resolve()
+    if not mock_path.is_relative_to(board_root) or not mock_path.is_file():
+        return str(rev.get("apiPrefix", "/api/v1") or "/api/v1").rstrip("/") or "/api/v1", None
+    mock_doc = load_json_safe(mock_path, None)
+    if not isinstance(mock_doc, dict):
+        return str(rev.get("apiPrefix", "/api/v1") or "/api/v1").rstrip("/") or "/api/v1", None
+    api_prefix = str(rev.get("apiPrefix") or mock_doc.get("apiPrefix") or "/api/v1").rstrip("/") or "/api/v1"
+    return api_prefix, mock_doc
+
+
+def match_mock_api_response(mock_doc: dict, role: str, subpath: str, method: str):
+    roles = mock_doc.get("roles") if isinstance(mock_doc.get("roles"), dict) else {}
+    role_cfg = roles.get(role) if isinstance(roles.get(role), dict) else None
+    shared = mock_doc.get("sharedRoutes") if isinstance(mock_doc.get("sharedRoutes"), list) else []
+    role_routes = role_cfg.get("routes") if (role_cfg and isinstance(role_cfg.get("routes"), list)) else []
+    candidates = []
+    for idx, entry in enumerate(role_routes):
+        if isinstance(entry, dict):
+            candidates.append((0, idx, entry))
+    for idx, entry in enumerate(shared):
+        if isinstance(entry, dict):
+            candidates.append((1, idx, entry))
+    subpath = subpath or "/"
+    meth = (method or "GET").upper()
+    matched = []
+    for prio, idx, entry in candidates:
+        prefixes = entry.get("prefixes")
+        if isinstance(prefixes, list):
+            prefix_list = [str(p) for p in prefixes if isinstance(p, str) and p]
+        else:
+            p = str(entry.get("prefix", "") or "")
+            prefix_list = [p] if p else []
+        methods = entry.get("methods")
+        if isinstance(methods, list) and methods:
+            norm_methods = {str(m).upper() for m in methods}
+            if meth not in norm_methods:
+                continue
+        for p in prefix_list:
+            if subpath.startswith(p):
+                matched.append((len(p), -prio, -idx, entry))
+    if matched:
+        matched.sort(key=lambda item: (item[0], item[1], item[2]), reverse=True)
+        entry = matched[0][3]
+        status = int(entry.get("status", 200))
+        if "json" in entry:
+            body = json.dumps(entry["json"], ensure_ascii=False).encode("utf-8")
+            return status, "application/json; charset=utf-8", body
+        if "base64" in entry:
+            ctype = str(entry.get("contentType") or "application/octet-stream")
+            body = base64.b64decode(entry["base64"])
+            return status, ctype, body
+    if role_cfg is not None:
+        default_fb = [] if meth in ("GET", "HEAD") else {}
+        fb_val = role_cfg.get("fallbackGet" if meth in ("GET", "HEAD") else "fallbackWrite", default_fb)
+        body = json.dumps(fb_val, ensure_ascii=False).encode("utf-8")
+        return 200, "application/json; charset=utf-8", body
+    return None
+
+
 def collect_board_state(board_dir: Path, inline_assets: bool = False):
     config = load_json_safe(
         board_dir / "board-config.json",
@@ -371,6 +445,28 @@ def make_handler(board_dir: Path):
             content_len = int(self.headers.get("Content-Length", "0") or "0")
             req_body = self.rfile.read(content_len) if content_len > 0 else None
 
+            # Review-only mock API bypass (never hits real backend when review role cookie is active)
+            cookies = self._parse_cookies()
+            rev_role = cookies.get("__rb_review_role", "")
+            rev_mode = (cookies.get("__rb_review_mode", "mock") or "mock").lower()
+            if rev_role and rev_role != "guest" and rev_mode != "live":
+                api_prefix, mock_doc = load_version_mock_api(board_root, ver_id)
+                if mock_doc is not None and upstream_path.startswith(api_prefix):
+                    subpath = upstream_path[len(api_prefix):] or "/"
+                    mock_res = match_mock_api_response(mock_doc, rev_role, subpath, method)
+                    if mock_res is not None:
+                        m_status, m_ctype, m_body = mock_res
+                        self.send_response(m_status)
+                        self.send_header("Content-Type", m_ctype)
+                        self.send_header("Content-Length", str(len(m_body)))
+                        self.send_header("Cache-Control", "no-store")
+                        if from_live_prefix:
+                            self.send_header("Set-Cookie", f"__rb_live_ver={ver_id}; Path=/; SameSite=Lax")
+                        self.end_headers()
+                        if method != "HEAD" and m_body:
+                            self.wfile.write(m_body)
+                        return
+
             fwd_headers = {}
             for k, v in self.headers.items():
                 kl = k.lower()
@@ -456,6 +552,12 @@ def make_handler(board_dir: Path):
 
             if route == "/api/board":
                 data = collect_board_state(board_root, inline_assets=False)
+                cookies = self._parse_cookies()
+                rev_role = cookies.get("__rb_review_role", "")
+                rev_mode = (cookies.get("__rb_review_mode", "mock") or "mock").lower()
+                if rev_role == "guest":
+                    rev_role = ""
+                data["reviewSession"] = {"role": rev_role, "mode": rev_mode}
                 self.send_json(200, data)
                 return
 
@@ -479,7 +581,7 @@ def make_handler(board_dir: Path):
 
         def do_POST(self):
             parsed = urlparse(self.path)
-            if parsed.path not in ("/api/feedback", "/api/delete-version", "/api/reset-board"):
+            if parsed.path not in ("/api/feedback", "/api/delete-version", "/api/reset-board", "/api/review-session"):
                 self._proxy_or_404("POST")
                 return
 
@@ -489,6 +591,28 @@ def make_handler(board_dir: Path):
                 payload = json.loads(raw) if raw.strip() else {}
             except Exception as exc:
                 self.send_json(400, {"error": f"Invalid JSON: {exc}"})
+                return
+
+            if parsed.path == "/api/review-session":
+                role = str(payload.get("role", "")).strip()
+                mode = str(payload.get("mode", "mock")).strip().lower()
+                if role and not re.match(r"^[a-zA-Z0-9._-]+$", role):
+                    self.send_json(400, {"error": f"Invalid review role: {role}"})
+                    return
+                if mode not in ("mock", "live"):
+                    mode = "mock"
+                if not role or role == "guest":
+                    role_val = ""
+                    role_cookie = "__rb_review_role=; Path=/; Max-Age=0; SameSite=Lax"
+                else:
+                    role_val = role
+                    role_cookie = f"__rb_review_role={role}; Path=/; SameSite=Lax"
+                mode_cookie = f"__rb_review_mode={mode}; Path=/; SameSite=Lax"
+                self.send_json(
+                    200,
+                    {"status": "ok", "role": role_val, "mode": mode},
+                    extra_headers=[("Set-Cookie", role_cookie), ("Set-Cookie", mode_cookie)],
+                )
                 return
 
             if parsed.path == "/api/delete-version":

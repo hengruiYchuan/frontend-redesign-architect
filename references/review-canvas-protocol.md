@@ -158,7 +158,16 @@ python3 scripts/review_board.py --dir .redesign-board --purge             # 连 
 评审画板的「交互原型」视图支持**按版本独立挂载并切换交互原型**（如 `v0` 现状可交互审查、`v1`/`v2` 新原型对比）：
 - **按版本原型解析顺序**：① `manifest.json` 配置 `"prototypeProxy": "http://127.0.0.1:<port>"`（仅允许本机回环地址）时，`review_board.py` 自动以同源 `/live/<versionId>/` 反向代理该版本的真实前端应用（自动剥离 `X-Frame-Options` / `CSP` 并转发 `/api`、`/src`、`/@vite/client` 等同源请求，使 `v0` 真实 React/Vite 应用也能被同源 `elementFromPoint` 抓取与双态批注）；② `manifest.json` 显式声明的 `prototypeUrl`；③ 版本目录内的 `versions/<versionId>/preview-demo.html`；④ 非 `diagnosis` 版本兼容回退到根目录 `preview-demo.html`（严禁误将其挂给 `diagnosis` 旧版基线）。
 - **无原型版本提示**：切到未挂载原型的版本时不显示 `about:blank` 白屏，而是展示深色空态卡片（支持一键返回画板拓扑或切到有原型的版本），右侧栏也不会串页展示无关 AI 诊断。
-- **双态批注模式**（桌面 `1440×900` 与 H5 `390×844`）：
+- **双态批注模式与 Z 轴高精度拾取引擎（v8.4）**（桌面 `1440×900` 与 H5 `390×844`）：
   - **交互浏览 (`V`)**：默认模式，批注覆盖层 `pointer-events: none`，点击完全透传给原型；已有批注标签仍悬浮可见，点击标签可定位右侧批注详情。
   - **图钉批注 (`P`) / 框选批注 (`B`)**：启用全尺寸批注覆盖层并按 `Esc` 随时退回浏览态（进出批注模式不误关原型内部已打开的弹窗/抽屉）。
-  - **结构化落盘字段（兼容 `user-feedback.json`）**：自动记录 `viewMode: "prototype"`、`viewport: "desktop" | "h5"`、百分比 `x/y`（框选含 `w/h`）、滚动偏移 `scrollX/scrollY`、当前路由 `screenId/route` 以及同源 `elementFromPoint` 捕获的命中组件摘要 `targetElement`。按「当前版本 + 当前子页 + 当前视口」过滤展示，切版、切页或切端不串位。
+  - **精准 DOM / 背景 / 整组拾取**：使用 `elementsFromPoint(x, y)` 遍历完整 Z 轴堆叠，自动区分 `hitKind`：`text`（精确文字）、`control`（交互控件）、`media-bg`（穿透透明布局容器与 `pointer-events: none` 蒙层定位底层 `<img>/<video>/<canvas>` 或有效背景图，过滤噪点纹理）、`container`（布局容器）、`group`（框选聚合多个子元素）。严禁对大型布局容器递归读取 `el.innerText`，仅对叶子/文本元素或直接文本节点 `nodeType === 3` 提取 `directText`；框选跨多个控件时计算最近公共祖先容器与 `boxItems[]`。
+  - **悬停高亮与弹窗图层切换芯片**：在 `P` / `B` 模式下实时高亮预选目标（`#demoHoverBox` / `#demoHoverTag`）；弹窗内提供 `#modalLayerChips` 候选图层芯片（如「背景图层 vs 布局容器」「整组控件 vs 单个按钮」），确认前可自由切换目标。
+  - **结构化落盘字段（兼容 `user-feedback.json`）**：自动记录 `viewMode: "prototype"`、`viewport: "desktop" | "h5"`、`viewportPx`、`themeState`、百分比 `x/y`（框选含 `w/h`）、滚动偏移 `scrollX/scrollY`、当前路由 `screenId/route` 以及 `targetElement`（含 `hitKind`、`hitKindLabel`、`selector`、`domPath`、`directText`、`bgImageSrc`、`boxItems`、`summary`）。按「当前版本 + 当前子页 + 当前视口」过滤展示，切版、切页或切端不串位。
+- **免登角色/页面直通协议（`reviewAuth`，零改动业务 `src/`）**：
+  - 在 `versions/<ver>/manifest.json` 中配置 `reviewAuth`（`storageKey`、`mockApiFile`、`apiPrefix`、`defaultMode` 及 `roles[]` 含 `id`/`label`/`defaultRoute`/`screenIds`/`screenPrefixes`/`session`）。
+  - `review_board.py` 提供 `POST /api/review-session` 下发 `__rb_review_role` 与 `__rb_review_mode` Cookie；当处于免登角色且模式为 `mock` 时，对 `apiPrefix`（默认 `/api/v1`）请求按本地 `review-mock-api.json` 最长前缀路由直接回写 JSON/二进制响应，避免因真实后端 401 触发前端 `clearSession()` 退回登录页，同时所有页面资源与 Vite/React 实时渲染仍 100% 走同源代理。
+  - 画板「交互原型」视图顶部提供 `#demoSubBar` 外置导航条：一键切换「访客登录 / 创作者 / 代理 / 运营管理」角色，以及在 `免登演示数据` 与 `直连后端` 间切换，并通过下拉菜单与上下页按钮直达全部页面。
+- **双模式本地 AI 迭代指令与防误删护栏（v8.4）**：
+  - 右侧栏底部提供 `直接改源码 (src/)` 与 `仅改原型 (锁 src/)` 双模式切换：对挂载真实开发服务的 `diagnosis` 基线（如 `v0`）默认输出允许定向改 `src/` + 回拍 `v(N+1)` 对比的指令；对独立原型版本默认保持 Gate 2 Copy-on-Write 锁 `src/` 协议。
+  - 复制指令包含完整 `hitKind`、`domPath`、`directText`、`bgImageSrc`、`boxItems`、`viewportPx`、`themeState` 及安全护栏（严禁对容器级命中盲删整个父容器；整组命中按整组容器改造；背景图层命中须替换底层媒体资源而非前景文案）。
