@@ -316,6 +316,7 @@
         </div>
         <button class="btn-outline" id="fullscreenBtn" title="沉浸全屏预览 (F)">⛶ 全屏</button>
         <button class="btn-outline" id="reloadBtn" title="重新扫描本地 versions 目录">刷新</button>
+        <button class="btn-outline" id="resetBtn" title="一键删除版本或清空重做（不触碰 src/ 代码）" style="border-color:rgba(239,68,68,0.45);color:#FCA5A5;">🗑 清理/重做</button>
       </div>
     </header>
 
@@ -468,6 +469,37 @@
     </div>
   </div>
 
+  <!-- Reset / Delete Modal -->
+  <div class="modal-bg" id="resetModal">
+    <div class="modal" style="max-width:460px;">
+      <div class="row" style="padding:12px 14px;border-bottom:1px solid var(--border-subtle);justify-content:space-between;">
+        <strong style="color:#FCA5A5;">🗑 清理已做版本 / 一键清空重做</strong>
+        <span style="font-size:11px;color:var(--lock);">安全：绝不触碰 src/ 正式代码</span>
+      </div>
+      <div style="padding:14px;display:flex;flex-direction:column;gap:10px;">
+        <div style="font-size:12px;color:var(--text-secondary);line-height:1.5;">
+          所有删除仅作用于 <code class="mono">.redesign-board/</code> 临时评审目录，可放心一键重来：
+        </div>
+        <button class="card" id="delCurrentVerBtn" style="cursor:pointer;text-align:left;border-color:#3A4252;">
+          <strong id="delCurrentVerTitle" style="color:#F3F4F6;">删除当前版本</strong>
+          <span style="font-size:11px;color:var(--text-secondary);">仅删除当前选中的这一版快照，保留其他版本与规范。</span>
+        </button>
+        <button class="card" id="resetKeepV0Btn" style="cursor:pointer;text-align:left;border-color:rgba(245,158,11,0.45);background:rgba(245,158,11,0.08);">
+          <strong style="color:#FCD34D;">清空新版重做（保留 v0 旧版对照 · 推荐）</strong>
+          <span style="font-size:11px;color:var(--text-secondary);">一键删掉全部新版 v1..vN、旧原型与 DESIGN.md，只保留 v0 旧版现状，下一轮重做可直接拉卷帘对比。</span>
+        </button>
+        <button class="card" id="resetAllBtn" style="cursor:pointer;text-align:left;border-color:rgba(239,68,68,0.45);background:rgba(239,68,68,0.08);">
+          <strong style="color:#FCA5A5;">一键彻底清空（全部删除重做）</strong>
+          <span style="font-size:11px;color:var(--text-secondary);">清空 .redesign-board/ 下所有版本、原型、标本页与配置，干干净净从零开始。</span>
+        </button>
+      </div>
+      <div class="row" style="padding:10px 14px;background:#12151B;border-top:1px solid var(--border-subtle);justify-content:space-between;">
+        <button class="btn-outline" id="copyRedoPromptBtn">复制重做指令给 AI</button>
+        <button class="btn-outline" id="closeResetModalBtn">取消</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast"></div>
 
   <script>
@@ -607,7 +639,14 @@
       if (!state.extras.specimen && state.extras.designMd) state.designSub = 'md';
 
       if (!state.versions.length) {
-        $('inspBody').innerHTML = '<div class="card">尚未检测到 versions/v1/manifest.json，请先按协议生成首版快照。</div>';
+        $('versionTabs').innerHTML = '';
+        $('artboardsLayer').innerHTML = '';
+        $('edgesSvg').innerHTML = $('edgesSvg').querySelector('defs').outerHTML;
+        $('inspTitle').textContent = '画板已清空';
+        $('inspRoute').textContent = '准备开始全新一轮重做';
+        $('inspBadge').textContent = '空白';
+        $('inspBadge').className = 'badge badge-lock';
+        $('inspBody').innerHTML = '<div class="card"><strong>工作区已清空，可随时开始重做</strong><div style="font-size:11px;color:var(--text-secondary);line-height:1.6;">向本地 AI 发送全新重做指令后，点右上角「刷新」即可载入新一轮版本。</div></div>';
         return;
       }
       if (!state.currentVersionId || !state.versions.some(v => v.id === state.currentVersionId)) {
@@ -1228,7 +1267,7 @@
       zoomToCenter(1 / cam.z, true);
     };
     $('fitBtn').onclick = () => fitView(true);
-    $('cancelAnnotBtn').onclick = () => { $('annotModal').style.display = 'none'; state.pending = null; };
+    $('cancelAnnotBtn').onclick = () => { $('annotModal').style.display = 'none'; $('resetModal').style.display = 'none'; state.pending = null; };
     $('confirmAnnotBtn').onclick = () => {
       const txt = $('annotInput').value.trim();
       if (!txt) return showToast('请输入批注内容');
@@ -1295,6 +1334,51 @@
         if (state.toolMode !== 'pan') $('topoViewport').className = 'viewport draw';
       }
     });
+
+
+    // One-click delete / reset board handlers
+    $('resetBtn').onclick = () => {
+      if (isStaticMode) return showToast('离线静态快照不支持删文件，请在本地 review_board.py 服务中操作');
+      const ver = getVer();
+      const hasV0 = state.versions.some(v => v.id.toLowerCase() === 'v0');
+      $('delCurrentVerBtn').classList.toggle('hidden', !ver);
+      if (ver) $('delCurrentVerTitle').textContent = `仅删除当前版本：${ver.label || ver.id}`;
+      $('resetKeepV0Btn').classList.toggle('hidden', !hasV0);
+      $('resetModal').style.display = 'flex';
+    };
+    $('closeResetModalBtn').onclick = () => { $('resetModal').style.display = 'none'; };
+    $('delCurrentVerBtn').onclick = async () => {
+      const ver = getVer();
+      if (!ver) return;
+      const res = await fetch('/api/delete-version', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version: ver.id })
+      });
+      $('resetModal').style.display = 'none';
+      if (res.ok) {
+        state.currentVersionId = '';
+        await loadBoard();
+        showToast(`已删除版本 ${ver.id}`);
+      } else showToast('删除失败，请检查本地服务状态');
+    };
+    async function runReset(keepBaseline) {
+      const res = await fetch('/api/reset-board', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ keepBaseline })
+      });
+      $('resetModal').style.display = 'none';
+      if (res.ok) {
+        state.currentVersionId = '';
+        state.viewMode = 'topology';
+        state.loadedFrames = { specimen: false, demo: false };
+        await loadBoard();
+        showToast(keepBaseline ? '已清空新版并保留 v0 旧版，可直接重做下一版！' : '已一键清空全部评审产物，可从零重做！');
+      } else showToast('清理失败，请检查本地服务状态');
+    }
+    $('resetKeepV0Btn').onclick = () => runReset(true);
+    $('resetAllBtn').onclick = () => runReset(false);
+    $('copyRedoPromptBtn').onclick = () => {
+      copyText('我已经一键清空了上一轮评审产物，请彻底抛弃上一轮视觉方案，重新按 frontend-redesign-architect 给我出全新一轮（先给 5–10 选 2–3 亮点菜单，再多轮自我否定并逐帧验收后写入 .redesign-board/）。');
+      showToast('已复制「全新重做」指令，可直接粘贴给本地 AI');
+    };
 
     loadBoard();
   </script>

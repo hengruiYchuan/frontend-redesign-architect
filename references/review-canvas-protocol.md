@@ -146,4 +146,9 @@ python3 scripts/review_board.py --dir .redesign-board --port 4872
 
 # 3. 导出可离线分享的单文件静态 HTML 快照（Tier 1 兜底）
 python3 scripts/review_board.py --dir .redesign-board --export-static review-snapshot.html
+
+# 4. 一键清理/重做（也可直接在画板右上角点「🗑 清理/重做」按钮，绝不触碰 src/ 代码）
+python3 scripts/review_board.py --dir .redesign-board --reset --keep-v0   # 清空新版与旧原型，保留 v0 旧版对照
+python3 scripts/review_board.py --dir .redesign-board --reset             # 一键清空全部版本与原型
+python3 scripts/review_board.py --dir .redesign-board --purge             # 连 .redesign-board/ 目录一起删干净
 ```

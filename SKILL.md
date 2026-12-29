@@ -43,7 +43,7 @@ description: End-to-end frontend UI/UX redesign, clean-slate total rebuild & vis
 - `scripts/layout_validator.py`: **Playwright 真实渲染 8 项几何体检器** — Gate 2 交付前在 `1440×900` 与 `390×844` 下实测横向溢出、文字裁切、按钮碰撞、可读字号、首屏四横带留白均衡与控制台报错。
 - `references/design-vocabulary.md`: **反向设计术语词典** — 将日常口语/模糊体感一步翻译为精确设计工程术语，并提供 `distill / bolder / quieter / polish` 单步导演调优动词。
 - `references/review-canvas-protocol.md`: **视觉评审画板与 Copy-on-Write 按页锁定迭代协议** — `.redesign-board/` 目录隔离规范、`board-config.json` / `manifest.json` / `user-feedback.json` 契约、按页锁定继承规则与共享样式漂移预警。
-- `scripts/review_board.py`: **零依赖 Python 标准库本地评审画板服务** — 支持 `--init`（自动写入 `.gitignore`）、本地 `127.0.0.1` 实时画板与批注落盘、`--export-static` 导出单文件离线快照。
+- `scripts/review_board.py`: **零依赖 Python 标准库本地评审画板服务** — 支持 `--init`（自动写入 `.gitignore`）、本地 `127.0.0.1` 实时画板与批注落盘、一键删单版/清空重做（`--reset` / `--keep-v0` / `--purge` 及 UI 按钮）、`--export-static` 导出单文件离线快照。
 - `references/mobile-h5-craft.md`: **移动端 / H5 独立设计理念与工程规范** — 拇指热区、壳层降维重构（Bottom Sheet / 底部 Tab）、`100dvh` 与安全区避让、触控物理、H5 招牌亮点优雅转译与 `390×844` 双端同步采图契约。
 - `assets/review-board.html`: **零构建一站式视觉评审画板前端（Figma/tldraw 级相机手感）** — 集成 **画板拓扑 / 新旧分屏 / 卷帘对比 / 设计规范 & 资产（`design-specimen.html` + `DESIGN.md`）/ 交互原型（`preview-demo.html`）** 五大视图；支持以鼠标为中心的指数缩放、全模式 `Space`/中键临时平移、双击画板丝滑聚焦、**桌面 (`1440×900`) / H5 (`390×844`) 真机切换**、一键全屏（`F`）与按页锁定批注。
 - `references/clean-slate-rebuild.md`: **Mode B 零参考全量从零重构模式** — 视觉隔离防锚定协议（Visual Quarantine）、无头内容与能力纯文本剥离清单、Day-0 全新产品设计流与反锚定自检门禁。
