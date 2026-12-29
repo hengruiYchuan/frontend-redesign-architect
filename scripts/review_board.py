@@ -64,17 +64,23 @@ def collect_board_state(board_dir: Path, inline_assets: bool = False):
 
             if inline_assets:
                 for sid, sdata in manifest.get("screens", {}).items():
-                    rel_src = sdata.get("src", "")
-                    if rel_src and not rel_src.startswith(("http://", "https://", "data:")):
-                        fpath = (board_dir / rel_src).resolve()
-                        if fpath.exists() and fpath.is_file() and fpath.is_relative_to(board_dir.resolve()):
-                            mime = mimetypes.guess_type(str(fpath))[0] or "image/png"
-                            if mime.startswith("image/"):
-                                b64 = base64.b64encode(fpath.read_bytes()).decode("ascii")
-                                sdata["src"] = f"data:{mime};base64,{b64}"
+                    for key in ("src", "mobileSrc"):
+                        rel_src = sdata.get(key, "")
+                        if rel_src and not rel_src.startswith(("http://", "https://", "data:")):
+                            fpath = (board_dir / rel_src).resolve()
+                            if fpath.exists() and fpath.is_file() and fpath.is_relative_to(board_dir.resolve()):
+                                mime = mimetypes.guess_type(str(fpath))[0] or "image/png"
+                                if mime.startswith("image/"):
+                                    b64 = base64.b64encode(fpath.read_bytes()).decode("ascii")
+                                    sdata[key] = f"data:{mime};base64,{b64}"
             versions.append(manifest)
 
-    return {"config": config, "versions": versions}
+    extras = {
+        "specimen": "design-specimen.html" if (board_dir / "design-specimen.html").is_file() else "",
+        "demo": "preview-demo.html" if (board_dir / "preview-demo.html").is_file() else "",
+        "designMd": (board_dir / "DESIGN.md").read_text(encoding="utf-8") if (board_dir / "DESIGN.md").is_file() else "",
+    }
+    return {"config": config, "versions": versions, "extras": extras}
 
 
 def init_board_dir(board_dir: Path):

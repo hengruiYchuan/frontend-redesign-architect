@@ -1,6 +1,6 @@
 ---
 name: frontend-redesign-architect
-description: End-to-end frontend UI/UX redesign, clean-slate total rebuild & visual asset architect from live web apps, codebases, or screenshots without editing src/ before human approval. Built for non-designers to achieve 9.9-10/10 craft with zero jargon via project-specific 5-10 pick 2-3 signature visual menus with real reference links, cross-medium multi-round self-negation (with Diegetic design & anti-3D-for-3D's-sake discipline), mandatory per-scene/keyframe visual sign-off, and a 0-10 score-driven jump + real-reference reverse-lookup protocol. Supports Mode A (Audit & Redesign with 1440x900 live capture) and Mode B (Clean-Slate Total Rebuild under visual quarantine), Three Hard Stop Gates, local Visual Review Canvas (scripts/review_board.py + assets/review-board.html) with Copy-on-Write page locking, 4-Layer Optical Physics, and 7-Layer Visual Asset Pipeline.
+description: End-to-end frontend UI/UX redesign, clean-slate total rebuild & visual asset architect from live web apps, codebases, or screenshots without editing src/ before human approval. Built for non-designers to achieve 9.9-10/10 craft with zero jargon via project-specific 5-10 pick 2-3 signature visual menus with real reference links, cross-medium multi-round self-negation (with Diegetic design & anti-3D-for-3D's-sake discipline), mandatory per-scene/keyframe visual sign-off, and a 0-10 score-driven jump + real-reference reverse-lookup protocol. Supports Mode A (Audit & Redesign with 1440x900 live capture) and Mode B (Clean-Slate Total Rebuild under visual quarantine), Three Hard Stop Gates, local Visual Review Canvas (scripts/review_board.py + assets/review-board.html) with Copy-on-Write page locking, 4-Layer Optical Physics, Mobile/H5 Craft Philosophy (390x844 dual-viewport preview, zoom & fullscreen canvas), and 7-Layer Visual Asset Pipeline.
 ---
 # frontend-redesign-architect
 
@@ -31,7 +31,7 @@ description: End-to-end frontend UI/UX redesign, clean-slate total rebuild & vis
 ## 双模式入口（Mode Selector — 第一步先定模式）
 
 - **Mode A：诊断式重构（Audit & Redesign，默认）** — 先 `1440×900` 实景采图、原图标注并写入评审画板 `v1`（Gate 1）→ 亮点菜单选点 + 内部自我否定 + `DESIGN.md` / 独立原型与画板多轮迭代（Gate 2）→ 定稿后再改代码（Gate 3）。
-- **Mode B：零参考全量从零重构（Clean-Slate Total Rebuild）** — 适用于用户明确要求“直接全部重构前端，只保留核心内容，从零重新设计整套效果，不被旧设计影响”的场景。加载 `references/clean-slate-rebuild.md`，视觉隔离剥离纯文本《无头内容与能力清单》（Gate 1）→ 同样走亮点菜单选点 + 独立原型与评审画板迭代（Gate 2）→ 定稿后再动 `src/`（Gate 3）。
+- **Mode B：零参考全量从零重构（Clean-Slate Total Rebuild）** — 适用于用户明确要求“直接全部重构前端，只保留核心内容，从零重新设计整套效果，不被旧设计影响”的场景。加载 `references/clean-slate-rebuild.md`，设计期视觉隔离并剥离纯文本《无头内容与能力清单》（Gate 1）→ 亮点菜单选点 + 独立原型 `v1` 完成后**解除隔离并强制补拍现有旧版写入 `v0` 对照组**，再进入评审画板拉卷帘对比与多轮迭代（Gate 2）→ 定稿后再动 `src/`（Gate 3）。
 
 ## Bundled References, Assets & Audit Scripts
 
@@ -44,7 +44,8 @@ description: End-to-end frontend UI/UX redesign, clean-slate total rebuild & vis
 - `references/design-vocabulary.md`: **反向设计术语词典** — 将日常口语/模糊体感一步翻译为精确设计工程术语，并提供 `distill / bolder / quieter / polish` 单步导演调优动词。
 - `references/review-canvas-protocol.md`: **视觉评审画板与 Copy-on-Write 按页锁定迭代协议** — `.redesign-board/` 目录隔离规范、`board-config.json` / `manifest.json` / `user-feedback.json` 契约、按页锁定继承规则与共享样式漂移预警。
 - `scripts/review_board.py`: **零依赖 Python 标准库本地评审画板服务** — 支持 `--init`（自动写入 `.gitignore`）、本地 `127.0.0.1` 实时画板与批注落盘、`--export-static` 导出单文件离线快照。
-- `assets/review-board.html`: **零构建单文件视觉评审画板前端** — 页面逻辑拓扑、无限画布缩放平移、`v1..vN` 版本切换、新旧分屏、卷帘对比、图钉/框选批注写回与一键复制迭代指令。
+- `references/mobile-h5-craft.md`: **移动端 / H5 独立设计理念与工程规范** — 拇指热区、壳层降维重构（Bottom Sheet / 底部 Tab）、`100dvh` 与安全区避让、触控物理、H5 招牌亮点优雅转译与 `390×844` 双端同步采图契约。
+- `assets/review-board.html`: **零构建一站式视觉评审画板前端（Figma/tldraw 级相机手感）** — 集成 **画板拓扑 / 新旧分屏 / 卷帘对比 / 设计规范 & 资产（`design-specimen.html` + `DESIGN.md`）/ 交互原型（`preview-demo.html`）** 五大视图；支持以鼠标为中心的指数缩放、全模式 `Space`/中键临时平移、双击画板丝滑聚焦、**桌面 (`1440×900`) / H5 (`390×844`) 真机切换**、一键全屏（`F`）与按页锁定批注。
 - `references/clean-slate-rebuild.md`: **Mode B 零参考全量从零重构模式** — 视觉隔离防锚定协议（Visual Quarantine）、无头内容与能力纯文本剥离清单、Day-0 全新产品设计流与反锚定自检门禁。
 - `references/live-browser-capture.md`: **Step -1 代码摸底 + 多角色全状态实景采图与改后验收门禁** — 只读扫描路由与多身份工作台、锁定 `1440×900` 采图与渲染探针，以及改后回归验收清单。
 - `references/product-interrogation.md`: **Step 0 目的调研与交互逻辑硬门禁** — 只问目的不问设计、识别低质量 AI 旧骨架、严禁同功能双按钮、知识库全页精读、有状态面包屑返回与 1,000+ 规模原则。
@@ -74,8 +75,8 @@ description: End-to-end frontend UI/UX redesign, clean-slate total rebuild & vis
 1. **项目专属亮点视觉菜单（5–10 选 2–3）**：向用户展示 5–10 个带白话场景描述 + 真实成品参考链接的亮点候选，让用户勾选 2–3 个主角精雕，其余 90% 保持克制高可用。
 2. **内部多轮自我否定（含 Diegetic 与反 3D 堆砌）**：动笔前先在内部否决行业平庸模板，跨媒介探索最具叙事感与物理真实感的解法，并守住核心阅读/工作区的零干扰可用性。
 3. **规格与独立原型构建**：若涉及仪表盘先走 `dashboard-craft.md` 的 `A00` 原创优先路由；按 `design-system-spec.md` 声明 5 个风格旋钮、OKLCH 受约束色板与 APCA 对比度，输出 **`DESIGN.md`**、**`design-specimen.html`** 与 **全细节可交互独立原型 `preview-demo.html`**。
-4. **逐场景/关键帧实景视觉验收（不通过绝不交付）**：依次运行 `slop_audit.py`、`asset_audit.py`、`layout_validator.py --mobile`，并逐个场景与动效中间帧（25%/50%/75%）检查实际渲染画面，不够惊艳直接内部重做。
-5. **写入评审画板并启动 0–10 分数跃迁迭代**：写入 `.redesign-board/versions/v2/` 启动本地画板，向用户收集 **0–10 分评分**与画板批注——严格按 `0–4 分跨范式重做+成品指认 / 5–7 分感官 A/B 校准 / 8–9 分锁定精雕` 与 Copy-on-Write 按页锁定协议生成 `v3..vN`。
+4. **桌面 + H5 双端逐场景/关键帧实景视觉验收（不通过绝不交付）**：遵循 `references/mobile-h5-craft.md` 完成 H5 独立适配，依次运行 `slop_audit.py`、`asset_audit.py`、`layout_validator.py --mobile`，同步截取 `1440×900`（`src`）与 `390×844`（`mobileSrc`）实景图并逐帧检查，不够惊艳直接内部重做。
+5. **全页面零遗漏写入一站式评审画板并启动 0–10 分数跃迁迭代**：严禁只截 5–6 张汇总卡，须将全部一级页与核心二级业务页按角色分泳道写入 `.redesign-board/versions/v2/`（并把 `DESIGN.md`、`design-specimen.html`、`preview-demo.html` 放入 `.redesign-board/` 根目录由画板一站式承载）启动本地画板，向用户收集 **0–10 分评分**与画板批注——严格按 `0–4 分跨范式重做+成品指认 / 5–7 分感官 A/B 校准 / 8–9 分锁定精雕` 与 Copy-on-Write 按页锁定协议生成 `v3..vN`。
 6. **到达 Gate 2，强制停下等待用户明示定稿**——严禁提前修改任何 `src/` 正式业务代码。
 
 ### 4 – 5. 获用户明示定稿后：正式源码落地与实景验收（Gate 3）

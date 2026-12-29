@@ -2,22 +2,29 @@
 
 本协议为 `frontend-redesign-architect` 定义标准化的**本地视觉评审画板（Visual Review Canvas）**与**按页锁定增量迭代（Copy-on-Write Versioning）**机制，取代在聊天框或零散文件夹里贴裸截图的低效评审方式。
 
-## 1. 隔离目录与 `.gitignore` 规则
+## 1. 隔离目录、版本编号与 `.gitignore` 规则
 
 所有评审画板数据必须写入项目根目录下的 `.redesign-board/`，且**首次初始化时必须将 `.redesign-board/` 追加至 `.gitignore`**，确保评审过程零污染正式代码仓库的 `git status`。
+
+- **Mode A（诊断式重构）**：`v1` 为改造前旧版现状 + AI 诊断红标，`v2` 为首次改版，`v3..vN` 为按页锁定增量迭代。
+- **Mode B（零参考全量重做）**：设计期间严禁看旧图，先独立完成全新重做 `v1`；**`v1` 完成后解除视觉隔离，只要本地/线上存在旧前端，交付画板前必须强制补拍旧版写入 `v0`（`type: "diagnosis"`, `label: "v0 旧版现状（改造前）"`）**，让用户在画板中直接用 `v0 vs v1` 拉卷帘感受改造前后的强烈反差。仅当全新建站压根无旧版时才允许单版本 `v1`（画板将自动置灰对比按钮，杜绝 `v1 vs v1` 误导）。
 
 ```text
 .redesign-board/
 ├── board-config.json              # 项目名、页面节点坐标与拓扑连线
 └── versions/
-    ├── v1/                        # 历史版本只追加、永不覆盖
-    │   ├── manifest.json          # v1 现状截图 + AI 缺陷红标坐标
+    ├── v0/                        # （Mode B 专用）新版 v1 完成后补拍的旧版对照组，排序自动位于 v1 之前
+    │   ├── manifest.json          # type: "diagnosis"，供 v0 vs v1 卷帘/分屏直观对比
+    │   └── screens/
+    │       └── ...
+    ├── v1/                        # Mode A 为旧版诊断 / Mode B 为全新重做首版；历史版本只追加永不覆盖
+    │   ├── manifest.json
     │   └── screens/
     │       ├── login.png
     │       ├── home.png
     │       └── workshop.png
     ├── v2/
-    │   ├── manifest.json          # v2 重构截图/原型 + AI 设计理念蓝标 + Mode Dials + Changelog
+    │   ├── manifest.json          # AI 设计理念蓝标 + Mode Dials + Changelog
     │   ├── screens/
     │   │   ├── login.png
     │   │   ├── home.png
@@ -28,6 +35,12 @@
         └── screens/
             └── login.png          # v3 目录仅存放本轮真正重新生成的页面
 ```
+
+
+## 1.5 全页面零遗漏铺屏铁律（Zero-Omission Screen Coverage）与一站式画布集成
+
+- **严禁偷懒把全站压缩成 5–6 张“汇总代表卡”**：凡项目存在多个角色与二级子视图（例如登录、工作台首页、各独立创作工坊/编辑器、审片/作品详情、任务队列、素材库、充值/套餐、代理经营/进货/客户、管理审批/调账等），**必须将所有一级页与核心二级业务页全部拆成独立画板节点写入 `board-config.json` 与 `manifest.json`**，按角色/模块分泳道（分行）整齐排布在画布上，绝不允许把大量二级页面藏进单个截图里敷衍了事。
+- **一站式画布收口（1 个入口看全部）**：将 `DESIGN.md`、`design-specimen.html`（设计理念、5 大风格旋钮、数字资产、色板字阶）与 `preview-demo.html`（可交互原型）直接放在 `.redesign-board/` 根目录下，`review_board.py` 会自动探测并挂载进画板顶栏的 **`设计规范 & 资产`** 与 **`交互原型`** 标签页——向用户交付时只需给 **1 个评审画板地址**，无需让用户在 4 个零散链接间来回跳转。
 
 ## 2. 标准 JSON 数据契约
 
@@ -68,6 +81,7 @@
   "screens": {
     "login": {
       "src": "versions/v2/screens/login.png",
+      "mobileSrc": "versions/v2/screens/login-mobile.png",
       "kind": "image",
       "origin_version": "v2",
       "locked": false,
@@ -82,8 +96,10 @@
 }
 ```
 
-- `type` 取值：`"diagnosis"`（旧版诊断，画板渲染红色缺陷标）或 `"redesign"`（新版改版，画板渲染青蓝色设计意图标）。
+- `type` 取值：`"diagnosis"`（旧版现状/诊断，画板渲染红色缺陷标）或 `"redesign"`（新版改版，画板渲染青蓝色设计意图标）。
+- `mobileSrc`（强烈推荐）：对应页面的 H5 移动端实景截图（`390×844`），画板顶栏支持一键切换 **`🖥 桌面` / `📱 H5 移动`**，以真机比例进行拓扑、分屏与卷帘对比；若暂缺则画板自动显示友好占位提示，不影响桌面评审。
 - `kind` 取值：`"image"`（PNG/JPG/WebP 截图，推荐）或 `"html"`（同源静态 HTML 演示页，画板以缩放 iframe 展示）。
+- 画板内置**全视图缩放（拓扑 / 分屏 / 卷帘均支持 `50%–250%` 滚轮与按钮缩放）**及**一键全屏沉浸模式（`F` 键切换，`Esc` 退出）**。
 - 坐标 `x`、`y`（及框选 `w`、`h`）统一采用 **0–100 百分比**，确保不同缩放倍率下精准对齐。
 
 ### 2.3 `versions/vN/user-feedback.json`（画板自动写回）
@@ -112,7 +128,7 @@
 
 当用户在画板上完成批注并点击 **「保存批注到工作区」** 后，本地 AI 收到迭代指令（例如「读取 v2 批注生成 v3」）时，必须严格执行以下 4 条规则：
 
-1. **永不覆盖历史版本**：新建 `versions/v(N+1)/` 目录，禁止修改 `versions/v1..vN/` 下的任何 `manifest.json`、截图或 `user-feedback.json`。
+1. **永不覆盖历史版本**：新建 `versions/v(N+1)/` 目录，禁止修改 `versions/v0..vN/` 下的任何 `manifest.json`、截图或 `user-feedback.json`。
 2. **只重绘已批注页面**：读取 `versions/vN/user-feedback.json` 中的 `items`，提取去重后的 `annotatedScreenIds`：
    - **在 `annotatedScreenIds` 中的页面**：按批注坐标与修改意见定向更新原型/截图，输出到 `versions/v(N+1)/screens/<id>.png`，在清单中设置 `"origin_version": "v(N+1)"`、`"locked": false`、`"inherited_from": null`，并在 `changelog` 中逐条说明如何响应了对应批注。
    - **不在 `annotatedScreenIds` 中的页面**：**严禁重新生成或改动**！在 `versions/v(N+1)/manifest.json` 中直接复用上一版的 `src` 与 `origin_version`，并显式写入 `"locked": true` 与 `"inherited_from": "vN"`。

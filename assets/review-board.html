@@ -30,33 +30,43 @@
       font-size: 13px; -webkit-font-smoothing: antialiased;
     }
     .app { display: flex; flex-direction: column; height: 100vh; width: 100vw; }
+    .app.immersive .inspector { display: none; }
+    .app.immersive .topbar { height: 44px; min-height: 44px; background: rgba(20,23,28,0.92); }
     .topbar {
       height: 52px; min-height: 52px; background: var(--bg-panel);
-      border-bottom: 1px solid var(--border-subtle); padding: 0 14px;
-      display: flex; align-items: center; justify-content: space-between; gap: 10px; z-index: 30;
+      border-bottom: 1px solid var(--border-subtle); padding: 0 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; z-index: 30;
     }
-    .row { display: flex; align-items: center; gap: 8px; }
+    .row { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
     .brand-icon {
       width: 28px; height: 28px; border-radius: 8px;
       background: rgba(227,99,69,0.16); border: 1px solid rgba(227,99,69,0.45);
       color: var(--accent); display: flex; align-items: center; justify-content: center;
       font-weight: 700; font-size: 12px; flex-shrink: 0;
     }
-    .brand-title { font-weight: 600; font-size: 13px; line-height: 1.2; }
-    .brand-sub { font-size: 10px; color: var(--text-secondary); }
+    .brand-title { font-weight: 600; font-size: 13px; line-height: 1.2; white-space: nowrap; }
+    .brand-sub { font-size: 10px; color: var(--text-secondary); white-space: nowrap; }
     .seg {
-      display: flex; align-items: center; gap: 4px; background: var(--bg-canvas);
-      padding: 4px; border-radius: 9px; border: 1px solid var(--border-subtle);
+      display: flex; align-items: center; gap: 3px; background: var(--bg-canvas);
+      padding: 3px; border-radius: 9px; border: 1px solid var(--border-subtle);
     }
     .btn {
       border: 0; background: transparent; color: var(--text-secondary); cursor: pointer;
-      padding: 5px 10px; border-radius: 6px; font-size: 12px; font-weight: 500;
-      display: inline-flex; align-items: center; gap: 6px; transition: all 0.15s ease;
+      padding: 5px 9px; border-radius: 6px; font-size: 12px; font-weight: 500;
+      display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+      transition: background 0.14s ease, color 0.14s ease;
     }
     .btn:hover { color: var(--text-primary); background: var(--bg-elevated); }
+    .btn:disabled, .btn.disabled { opacity: 0.4; cursor: not-allowed; pointer-events: auto; }
+    .btn:disabled:hover, .btn.disabled:hover { color: var(--text-secondary); background: transparent; }
     .btn.active-accent { background: var(--accent); color: #fff; }
     .btn.active-dark { background: #262D3A; color: #fff; }
     .btn.active-human { background: var(--human); color: #000; font-weight: 600; }
+    .btn.active-h5 { background: #0EA5E9; color: #fff; }
+    .same-ver-warn {
+      font-size: 11px; color: #FCD34D; background: rgba(245,158,11,0.14);
+      border: 1px solid rgba(245,158,11,0.35); padding: 3px 8px; border-radius: 6px; white-space: nowrap;
+    }
     .btn-primary {
       width: 100%; border: 0; border-radius: 9px; background: var(--accent); color: #fff;
       padding: 10px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
@@ -66,39 +76,60 @@
     .btn-primary:hover { background: var(--accent-hover); }
     .btn-outline {
       border: 1px solid var(--border-strong); background: var(--bg-elevated); color: var(--text-primary);
-      border-radius: 8px; padding: 6px 10px; font-size: 11px; cursor: pointer;
+      border-radius: 8px; padding: 5px 9px; font-size: 11px; cursor: pointer; white-space: nowrap;
     }
     .btn-outline:hover { background: #262D3A; }
     .workspace { flex: 1; display: flex; min-height: 0; position: relative; overflow: hidden; }
     .stage {
       flex: 1; position: relative; overflow: hidden; display: flex; flex-direction: column; min-width: 0;
       background-color: var(--bg-canvas);
-      background-image: radial-gradient(rgba(255,255,255,0.08) 1px, transparent 1px);
+      background-image: radial-gradient(rgba(255,255,255,0.09) 1px, transparent 1px);
       background-size: 24px 24px;
     }
     .subbar {
       background: rgba(20,23,28,0.95); border-bottom: 1px solid var(--border-subtle);
       padding: 8px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; z-index: 20;
     }
-    .viewport { flex: 1; position: relative; overflow: hidden; user-select: none; }
+    .viewport { flex: 1; position: relative; overflow: hidden; user-select: none; touch-action: none; }
     .viewport.pan { cursor: grab; }
-    .viewport.pan:active { cursor: grabbing; }
+    .viewport.panning { cursor: grabbing !important; }
     .viewport.draw { cursor: crosshair; }
-    .world { position: absolute; top: 0; left: 0; transform-origin: 0 0; width: 3600px; height: 2000px; }
-    .edges-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .world { position: absolute; top: 0; left: 0; transform-origin: 0 0; will-change: transform; }
+    .world.smooth { transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1); }
+    .edges-svg { position: absolute; inset: 0; width: 6400px; height: 4200px; pointer-events: none; overflow: visible; }
     .artboard {
       position: absolute; border-radius: 14px; background: #161A21;
       border: 1px solid #2B3240; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,0.55);
       display: flex; flex-direction: column;
     }
+    .artboard.phone-frame {
+      border-radius: 34px; border: 4px solid #2E3646; background: #0B0D10;
+      box-shadow: 0 28px 70px rgba(0,0,0,0.7), inset 0 0 0 1px rgba(255,255,255,0.08);
+    }
     .artboard.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent), 0 24px 60px rgba(0,0,0,0.65); }
     .artboard-head {
       padding: 9px 12px; background: #1B2029; border-bottom: 1px solid #2B3240;
-      display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer;
+      display: flex; align-items: center; justify-content: space-between; gap: 6px; cursor: pointer;
     }
+    .phone-notch {
+      height: 22px; background: #0B0D10; display: flex; align-items: center; justify-content: center;
+      border-bottom: 1px solid rgba(255,255,255,0.05); flex-shrink: 0;
+    }
+    .phone-island { width: 72px; height: 12px; border-radius: 999px; background: #1D222B; }
+    .phone-homebar {
+      height: 16px; background: #0B0D10; display: flex; align-items: center; justify-content: center;
+      border-top: 1px solid rgba(255,255,255,0.05); flex-shrink: 0;
+    }
+    .phone-homebar::after { content: ""; width: 88px; height: 4px; border-radius: 999px; background: rgba(255,255,255,0.28); }
     .surface { position: relative; width: 100%; background: #0B0D10; overflow: hidden; }
     .surface img { width: 100%; height: 100%; object-fit: cover; object-position: top left; display: block; pointer-events: none; }
     .surface iframe { width: 100%; height: 100%; border: 0; pointer-events: none; background: #fff; }
+    .h5-missing {
+      width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 8px; padding: 20px; text-align: center; color: var(--text-secondary); background: #101319;
+    }
+    .h5-missing strong { color: var(--text-primary); font-size: 13px; }
+    .h5-missing span { font-size: 11px; line-height: 1.5; max-width: 240px; }
     .badge {
       font-size: 10px; padding: 2px 6px; border-radius: 5px; font-weight: 600; white-space: nowrap;
       border: 1px solid transparent;
@@ -130,22 +161,22 @@
       pointer-events: none; z-index: 40; display: none;
     }
     .dock-bl {
-      position: absolute; bottom: 16px; left: 16px; z-index: 25;
+      position: absolute; bottom: 16px; left: 16px; z-index: 35;
       background: rgba(20,23,28,0.94); border: 1px solid #2E3542; border-radius: 12px; padding: 5px;
       display: flex; gap: 4px; box-shadow: 0 14px 36px rgba(0,0,0,0.5);
     }
     .dock-br {
-      position: absolute; bottom: 16px; right: 16px; z-index: 25;
-      background: rgba(20,23,28,0.94); border: 1px solid #2E3542; border-radius: 12px; padding: 4px;
-      display: flex; align-items: center; gap: 4px; box-shadow: 0 14px 36px rgba(0,0,0,0.5);
+      position: absolute; bottom: 16px; right: 16px; z-index: 35;
+      background: rgba(20,23,28,0.94); border: 1px solid #2E3542; border-radius: 12px; padding: 4px 6px;
+      display: flex; align-items: center; gap: 3px; box-shadow: 0 14px 36px rgba(0,0,0,0.5);
     }
     .hint-banner {
-      position: absolute; top: 12px; left: 16px; z-index: 25;
+      position: absolute; top: 12px; left: 16px; z-index: 35;
       background: rgba(245,158,11,0.16); border: 1px solid rgba(245,158,11,0.45); color: #FDE68A;
       padding: 6px 12px; border-radius: 8px; font-size: 12px; display: none; align-items: center; gap: 8px;
     }
     .inspector {
-      width: 350px; background: var(--bg-panel); border-left: 1px solid var(--border-subtle);
+      width: 340px; background: var(--bg-panel); border-left: 1px solid var(--border-subtle);
       display: flex; flex-direction: column; flex-shrink: 0; z-index: 25;
     }
     .insp-head { padding: 14px; border-bottom: 1px solid var(--border-subtle); }
@@ -162,14 +193,27 @@
       background: var(--bg-elevated); border: 1px solid #282F3C; border-radius: 10px; padding: 10px 12px;
       display: flex; flex-direction: column; gap: 5px;
     }
-    .card-clickable { cursor: pointer; text-align: left; width: 100%; color: inherit; }
-    .card-clickable:hover { background: #222833; }
-    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
-    .split-wrap { flex: 1; overflow: auto; padding: 20px; display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 20px; align-content: start; }
-    .curtain-wrap { flex: 1; overflow: auto; padding: 20px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-variant-numeric: tabular-nums; }
+
+    /* Unified Camera Viewport for Split & Curtain */
+    .cam-viewport {
+      flex: 1; position: relative; overflow: hidden; user-select: none; touch-action: none;
+      cursor: grab;
+    }
+    .cam-viewport.panning { cursor: grabbing !important; }
+    .cam-world { position: absolute; top: 0; left: 0; transform-origin: 0 0; will-change: transform; }
+    .cam-world.smooth { transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1); }
+
+    .split-board { display: flex; gap: 28px; align-items: flex-start; }
+    .split-card { display: flex; flex-direction: column; gap: 10px; }
+    .curtain-board { display: flex; flex-direction: column; gap: 10px; }
     .curtain-box {
-      position: relative; width: 100%; max-width: 780px; aspect-ratio: 16 / 10;
+      position: relative; width: 1080px; height: 675px;
       border-radius: 12px; overflow: hidden; border: 1px solid var(--border-strong); background: #0B0D10;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.55);
+    }
+    .curtain-box.h5-mode {
+      width: 390px; height: 844px; border-radius: 34px; border: 4px solid #2E3646;
     }
     .curtain-layer { position: absolute; inset: 0; }
     .curtain-layer img { width: 100%; height: 100%; object-fit: cover; object-position: top left; display: block; pointer-events: none; }
@@ -179,9 +223,37 @@
     }
     .curtain-knob {
       position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-      width: 30px; height: 30px; border-radius: 999px; background: var(--accent); color: #fff;
+      width: 32px; height: 32px; border-radius: 999px; background: var(--accent); color: #fff;
       display: flex; align-items: center; justify-content: center; font-weight: 700; border: 2px solid #0D0F12;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.45);
     }
+
+    /* Integrated Design System & Prototype Embed Views */
+    .embed-viewport {
+      flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; background: #0E1015;
+    }
+    .embed-frame-wrap {
+      flex: 1; display: flex; align-items: center; justify-content: center; overflow: auto; padding: 0;
+    }
+    .embed-frame-wrap.h5-shell { padding: 20px; }
+    .embed-iframe {
+      width: 100%; height: 100%; border: 0; background: #fff;
+    }
+    .embed-iframe.h5-phone {
+      width: 390px; height: 844px; max-height: calc(100vh - 130px);
+      border-radius: 34px; border: 5px solid #2E3646; box-shadow: 0 28px 70px rgba(0,0,0,0.7);
+    }
+    .md-viewer {
+      flex: 1; overflow-y: auto; padding: 28px 36px; max-width: 920px; width: 100%; margin: 0 auto;
+      line-height: 1.7; color: #E5E7EB; font-size: 13.5px;
+    }
+    .md-viewer pre {
+      background: #141820; border: 1px solid #272E3B; border-radius: 10px; padding: 14px;
+      overflow-x: auto; font-size: 12px; color: #93C5FD;
+    }
+    .md-viewer h1, .md-viewer h2, .md-viewer h3 { color: #fff; margin-top: 22px; }
+    .md-viewer code { background: #1B202A; padding: 2px 5px; border-radius: 4px; font-size: 12px; }
+
     .modal-bg {
       position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 60;
       display: none; align-items: center; justify-content: center; padding: 16px;
@@ -206,15 +278,15 @@
       background: var(--bg-canvas); border: 1px solid var(--border-strong); color: var(--text-primary);
       border-radius: 6px; padding: 4px 8px; font-size: 12px; outline: none;
     }
-    @media (max-width: 960px) {
-      .inspector { width: 300px; }
+    @media (max-width: 1120px) {
+      .inspector { width: 290px; }
     }
   </style>
 </head>
 <body>
-  <div class="app">
+  <div class="app" id="appRoot">
     <header class="topbar">
-      <div class="row">
+      <div class="row" style="min-width:0;">
         <div class="brand-icon" id="brandBadge">R</div>
         <div>
           <div class="brand-title" id="brandTitle">Visual Review Canvas</div>
@@ -223,37 +295,58 @@
         <div class="seg" id="versionTabs"></div>
       </div>
 
-      <div class="seg">
-        <button class="btn" data-view="topology">画板拓扑</button>
-        <button class="btn" data-view="split">新旧分屏</button>
-        <button class="btn" data-view="curtain">卷帘对比</button>
+      <div class="row">
+        <div class="seg">
+          <button class="btn" data-view="topology">画板拓扑</button>
+          <button class="btn" data-view="split">新旧分屏</button>
+          <button class="btn" data-view="curtain">卷帘对比</button>
+          <button class="btn hidden" data-view="design" id="navDesignBtn">设计规范</button>
+          <button class="btn hidden" data-view="demo" id="navDemoBtn">交互原型</button>
+        </div>
+        <div class="seg" title="切换桌面 (1440×900) 与 H5 移动端 (390×844) 预览">
+          <button class="btn" data-device="desktop">🖥 桌面</button>
+          <button class="btn" data-device="mobile">📱 H5</button>
+        </div>
       </div>
 
       <div class="row">
-        <div class="seg">
+        <div class="seg" id="annotToggleGroup">
           <button class="btn" id="toggleAiBtn">● AI 标注</button>
           <button class="btn" id="toggleHumanBtn">● 我的批注</button>
         </div>
-        <button class="btn-outline" id="reloadBtn" title="重新扫描本地 versions 目录">刷新版本</button>
+        <button class="btn-outline" id="fullscreenBtn" title="沉浸全屏预览 (F)">⛶ 全屏</button>
+        <button class="btn-outline" id="reloadBtn" title="重新扫描本地 versions 目录">刷新</button>
       </div>
     </header>
 
     <div class="workspace">
-      <main class="stage">
+      <main class="stage" id="stageMain">
         <div class="subbar hidden" id="compareSubBar">
-          <div class="row" id="compareScreenPills"></div>
-          <div class="row">
+          <div class="row" id="compareScreenPills" style="flex-wrap:wrap;"></div>
+          <div class="row" style="flex-wrap:wrap;">
             <span style="color:var(--text-secondary)">基准版</span>
             <select id="baseVerSel"></select>
             <span style="color:var(--text-muted)">vs</span>
             <span style="color:var(--text-secondary)">对比版</span>
             <select id="targetVerSel"></select>
+            <span id="sameVerWarn" class="same-ver-warn hidden">⚠ 基准版与对比版相同，请切换其中一个版本</span>
           </div>
         </div>
 
+        <div class="subbar hidden" id="designSubBar">
+          <div class="row">
+            <button class="btn active-accent" data-design-sub="specimen" id="subSpecimenBtn">视觉规范标本页 (design-specimen.html)</button>
+            <button class="btn" data-design-sub="md" id="subMdBtn">设计规范文档 (DESIGN.md)</button>
+          </div>
+          <div class="row" style="color:var(--text-secondary);font-size:11px;">
+            <span>设计理念 · 5 大风格旋钮 · 色板与字阶 · 7 层数字资产</span>
+          </div>
+        </div>
+
+        <!-- 1. Topology Infinite Canvas -->
         <div class="viewport pan" id="topoViewport">
           <div class="world" id="canvasWorld">
-            <svg class="edges-svg" id="edgesSvg" width="3600" height="2000">
+            <svg class="edges-svg" id="edgesSvg" width="6400" height="4200">
               <defs>
                 <marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
                   <path d="M0,1 L7,4 L0,7 Z" fill="#525D70" />
@@ -272,29 +365,58 @@
             <button class="btn" data-tool="pan">浏览 (V)</button>
             <button class="btn" data-tool="pin">图钉批注 (P)</button>
             <button class="btn" data-tool="box">框选批注 (B)</button>
-          </div>
-
-          <div class="dock-br">
-            <button class="btn" id="zoomOutBtn">−</button>
-            <span class="mono" id="zoomLabel" style="width:44px;text-align:center;color:var(--text-secondary)">75%</span>
-            <button class="btn" id="zoomInBtn">+</button>
-            <button class="btn" id="fitBtn">全景</button>
+            <span style="color:var(--text-muted);font-size:11px;padding:0 6px;">按住 Space 或中键随时拖动画布 · 双击画板聚焦</span>
           </div>
         </div>
 
-        <div class="split-wrap hidden" id="splitViewport"></div>
+        <!-- 2. Split Compare Camera Canvas -->
+        <div class="cam-viewport hidden" id="splitViewport">
+          <div class="cam-world" id="splitWorld">
+            <div class="split-board" id="splitInner"></div>
+          </div>
+        </div>
 
-        <div class="curtain-wrap hidden" id="curtainViewport">
-          <div class="row" style="width:100%;max-width:780px;justify-content:space-between;color:var(--text-secondary);font-size:12px;">
-            <span id="curtainLeftLabel"></span>
-            <span id="curtainDimStatus" style="color:var(--lock)">拖动中线滑块对比</span>
-            <span id="curtainRightLabel"></span>
+        <!-- 3. Curtain Compare Camera Canvas -->
+        <div class="cam-viewport hidden" id="curtainViewport">
+          <div class="cam-world" id="curtainWorld">
+            <div class="curtain-board">
+              <div class="row" id="curtainMetaRow" style="justify-content:space-between;color:var(--text-secondary);font-size:12px;">
+                <span id="curtainLeftLabel"></span>
+                <span style="color:var(--lock)">拖动中线或按 ←/→ 对比 · 滚轮指哪放哪 · 拖拽可平移</span>
+                <span id="curtainRightLabel"></span>
+              </div>
+              <div class="curtain-box" id="curtainBox">
+                <div class="curtain-layer" id="curtainBaseLayer"></div>
+                <div class="curtain-layer" id="curtainTargetLayer" style="clip-path: inset(0 0 0 50%);"></div>
+                <div class="curtain-divider" id="curtainDivider" style="left:50%;"><div class="curtain-knob">⇄</div></div>
+              </div>
+            </div>
           </div>
-          <div class="curtain-box" id="curtainBox">
-            <div class="curtain-layer" id="curtainBaseLayer"></div>
-            <div class="curtain-layer" id="curtainTargetLayer" style="clip-path: inset(0 0 0 50%);"></div>
-            <div class="curtain-divider" id="curtainDivider" style="left:50%;"><div class="curtain-knob">⇄</div></div>
+        </div>
+
+        <!-- 4. Integrated Design System & Assets View -->
+        <div class="embed-viewport hidden" id="designViewport">
+          <div class="embed-frame-wrap" id="specimenWrap">
+            <iframe class="embed-iframe" id="specimenFrame" title="Visual Design Specimen"></iframe>
           </div>
+          <div class="md-viewer hidden" id="designMdWrap"></div>
+        </div>
+
+        <!-- 5. Integrated Interactive Prototype View -->
+        <div class="embed-viewport hidden" id="demoViewport">
+          <div class="embed-frame-wrap" id="demoWrap">
+            <iframe class="embed-iframe" id="demoFrame" title="Interactive Prototype"></iframe>
+          </div>
+        </div>
+
+        <!-- Global Zoom + Fullscreen Dock -->
+        <div class="dock-br" id="zoomDock">
+          <button class="btn" id="zoomOutBtn" title="缩小 (-)">−</button>
+          <span class="mono" id="zoomLabel" style="width:46px;text-align:center;color:var(--text-secondary)">100%</span>
+          <button class="btn" id="zoomInBtn" title="放大 (+)">+</button>
+          <button class="btn" id="oneToOneBtn" title="100% 原始尺寸 (1)">1:1</button>
+          <button class="btn" id="fitBtn" title="适应窗口 (0)">适应</button>
+          <button class="btn" id="dockFullscreenBtn" title="沉浸全屏 (F)">⛶</button>
         </div>
       </main>
 
@@ -353,25 +475,86 @@
     const state = {
       config: { projectName: 'Visual Review Canvas', subtitle: '', screens: [], edges: [] },
       versions: [],
+      extras: { specimen: '', demo: '', designMd: '' },
       currentVersionId: '',
       baseVersionId: '',
       targetVersionId: '',
       selectedScreenId: '',
       viewMode: 'topology',
+      designSub: 'specimen',
+      deviceMode: 'desktop',
       inspectorTab: 'ai',
       toolMode: 'pan',
+      spaceDown: false,
       showAi: true,
       showHuman: true,
-      panX: 40, panY: 40, zoom: 0.72,
+      isImmersive: false,
+      // Independent cameras per canvas view (Figma/tldraw model)
+      cams: {
+        topology: { x: 40, y: 40, z: 0.72 },
+        split: { x: 40, y: 40, z: 0.85 },
+        curtain: { x: 60, y: 30, z: 0.9 }
+      },
       curtainPct: 50,
       pending: null,
-      prio: 'must'
+      prio: 'must',
+      loadedFrames: { specimen: false, demo: false }
     };
 
     const $ = id => document.getElementById(id);
     const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     const getVer = (id = state.currentVersionId) => state.versions.find(v => v.id === id) || state.versions[0];
     const getScreen = id => state.config.screens.find(s => s.id === id) || state.config.screens[0];
+    const isCamView = () => ['topology', 'split', 'curtain'].includes(state.viewMode);
+
+    function activeCam() { return state.cams[state.viewMode] || state.cams.topology; }
+    function activeWorldEl() {
+      if (state.viewMode === 'topology') return $('canvasWorld');
+      if (state.viewMode === 'split') return $('splitWorld');
+      return $('curtainWorld');
+    }
+    function activeViewportEl() {
+      if (state.viewMode === 'topology') return $('topoViewport');
+      if (state.viewMode === 'split') return $('splitViewport');
+      return $('curtainViewport');
+    }
+
+    function applyCamera(smooth = false) {
+      if (!isCamView()) return;
+      const cam = activeCam();
+      const world = activeWorldEl();
+      world.classList.toggle('smooth', smooth);
+      world.style.transform = `translate3d(${cam.x}px, ${cam.y}px, 0) scale(${cam.z})`;
+      // Sync dot-grid background with camera for spatial feedback
+      const step = Math.max(10, Math.min(48, 24 * cam.z));
+      const stage = $('stageMain');
+      stage.style.backgroundSize = `${step}px ${step}px`;
+      stage.style.backgroundPosition = `${cam.x % step}px ${cam.y % step}px`;
+      $('zoomLabel').textContent = Math.round(cam.z * 100) + '%';
+    }
+
+    // Figma/tldraw zoom-to-cursor math
+    function zoomAtPoint(factor, clientX, clientY, smooth = false) {
+      if (!isCamView()) return;
+      const vp = activeViewportEl();
+      const rect = vp.getBoundingClientRect();
+      const mx = clientX - rect.left;
+      const my = clientY - rect.top;
+      const cam = activeCam();
+      const oldZ = cam.z;
+      const newZ = Math.max(0.2, Math.min(3.0, oldZ * factor));
+      const ratio = newZ / oldZ;
+      cam.x = mx - (mx - cam.x) * ratio;
+      cam.y = my - (my - cam.y) * ratio;
+      cam.z = newZ;
+      applyCamera(smooth);
+    }
+
+    function zoomToCenter(factor, smooth = true) {
+      if (!isCamView()) return;
+      const rect = activeViewportEl().getBoundingClientRect();
+      zoomAtPoint(factor, rect.left + rect.width / 2, rect.top + rect.height / 2, smooth);
+    }
 
     function resolveSrc(src) {
       if (!src) return '';
@@ -384,19 +567,45 @@
       t.textContent = msg;
       t.classList.add('show');
       clearTimeout(window.__tt);
-      window.__tt = setTimeout(() => t.classList.remove('show'), 2800);
+      window.__tt = setTimeout(() => t.classList.remove('show'), 2600);
+    }
+
+    function renderSimpleMarkdown(md) {
+      if (!md) return '<div style="color:var(--text-muted)">未找到 DESIGN.md</div>';
+      const lines = md.split('\n');
+      let out = '', inCode = false, codeBuf = [];
+      for (const ln of lines) {
+        if (ln.trim().startsWith('```')) {
+          if (inCode) { out += `<pre><code>${esc(codeBuf.join('\n'))}</code></pre>`; codeBuf = []; inCode = false; }
+          else inCode = true;
+          continue;
+        }
+        if (inCode) { codeBuf.push(ln); continue; }
+        if (ln.startsWith('### ')) out += `<h3>${esc(ln.slice(4))}</h3>`;
+        else if (ln.startsWith('## ')) out += `<h2>${esc(ln.slice(3))}</h2>`;
+        else if (ln.startsWith('# ')) out += `<h1>${esc(ln.slice(2))}</h1>`;
+        else if (ln.startsWith('> ')) out += `<blockquote style="border-left:3px solid var(--accent);padding-left:12px;color:#D1D5DB;margin:8px 0;">${esc(ln.slice(2))}</blockquote>`;
+        else if (ln.trim() === '') out += '<div style="height:6px;"></div>';
+        else out += `<p style="margin:4px 0;">${esc(ln)}</p>`;
+      }
+      return out;
     }
 
     async function loadBoard() {
       let data;
-      if (isStaticMode) {
-        data = window.__STATIC_BOARD_DATA__;
-      } else {
-        const res = await fetch('/api/board');
-        data = await res.json();
-      }
+      if (isStaticMode) data = window.__STATIC_BOARD_DATA__;
+      else data = await (await fetch('/api/board')).json();
+
       state.config = data.config || state.config;
       state.versions = data.versions || [];
+      state.extras = data.extras || { specimen: '', demo: '', designMd: '' };
+
+      const hasDesign = Boolean(state.extras.specimen || state.extras.designMd);
+      const hasDemo = Boolean(state.extras.demo);
+      $('navDesignBtn').classList.toggle('hidden', !hasDesign);
+      $('navDemoBtn').classList.toggle('hidden', !hasDemo);
+      if (!state.extras.specimen && state.extras.designMd) state.designSub = 'md';
+
       if (!state.versions.length) {
         $('inspBody').innerHTML = '<div class="card">尚未检测到 versions/v1/manifest.json，请先按协议生成首版快照。</div>';
         return;
@@ -410,29 +619,45 @@
         state.selectedScreenId = state.config.screens[0].id;
       }
       $('brandTitle').textContent = state.config.projectName || 'Visual Review Canvas';
-      $('brandSub').textContent = state.config.subtitle || (isStaticMode ? '离线静态快照' : '本地实时评审服务');
+      $('brandSub').textContent = state.config.subtitle || (isStaticMode ? '离线静态快照' : '一站式视觉评审画板');
       $('brandBadge').textContent = (state.config.projectName || 'R').slice(0, 1);
       renderAll();
-      setTimeout(fitView, 50);
+      setTimeout(() => fitView(false), 60);
     }
 
     function badgeInfo(sData, ver) {
-      if (ver.type === 'diagnosis') return { text: '旧版诊断', cls: 'badge-diag' };
+      if (ver.type === 'diagnosis') return { text: '旧版现状', cls: 'badge-diag' };
       if (sData.locked && sData.inherited_from) {
-        if (sData.shared_style_drifted) return { text: `继承 ${sData.inherited_from} 🔒 · 全局样式已变`, cls: 'badge-warn' };
+        if (sData.shared_style_drifted) return { text: `继承 ${sData.inherited_from} 🔒 · 样式已变`, cls: 'badge-warn' };
         return { text: `继承自 ${sData.inherited_from} 🔒`, cls: 'badge-lock' };
       }
       return { text: `${ver.id} 已更新`, cls: 'badge-upd' };
     }
 
+    function getActiveSrc(sData) {
+      if (!sData) return '';
+      return state.deviceMode === 'mobile' ? (sData.mobileSrc || '') : (sData.src || '');
+    }
+
     function renderMedia(sData) {
-      if (!sData || !sData.src) return '<div style="height:100%;display:flex;align-items:center;justify-content:center;color:#6B7280;">暂无画面</div>';
-      const url = resolveSrc(sData.src);
+      const raw = getActiveSrc(sData);
+      if (!raw) {
+        if (state.deviceMode === 'mobile') {
+          return `<div class="h5-missing">
+            <div style="font-size:24px;">📱</div>
+            <strong>暂未采图 H5 (390×844)</strong>
+            <span>在 manifest.json 补充 mobileSrc 后，即可直观预览并拉卷帘对比 H5 效果。</span>
+          </div>`;
+        }
+        return '<div style="height:100%;display:flex;align-items:center;justify-content:center;color:#6B7280;">暂无画面</div>';
+      }
+      const url = resolveSrc(raw);
       if (sData.kind === 'html') return `<iframe src="${esc(url)}"></iframe>`;
       return `<img src="${esc(url)}" alt="screen" />`;
     }
 
     function renderAnnotations(ver, screenId) {
+      if (state.deviceMode === 'mobile') return '';
       const sData = (ver.screens || {})[screenId] || {};
       let html = '';
       if (state.showAi && Array.isArray(sData.aiNotes)) {
@@ -453,11 +678,27 @@
       return html;
     }
 
+    function toggleFullscreen() {
+      state.isImmersive = !state.isImmersive;
+      $('appRoot').classList.toggle('immersive', state.isImmersive);
+      $('fullscreenBtn').textContent = state.isImmersive ? '⤢ 退出全屏' : '⛶ 全屏';
+      $('dockFullscreenBtn').textContent = state.isImmersive ? '⤢' : '⛶';
+      if (state.isImmersive) {
+        if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+          document.documentElement.requestFullscreen().catch(() => {});
+        }
+      } else {
+        if (document.fullscreenElement && document.exitFullscreen) {
+          document.exitFullscreen().catch(() => {});
+        }
+      }
+      setTimeout(() => { if (isCamView()) fitView(true); }, 100);
+    }
+
     function renderAll() {
       const ver = getVer();
       if (!ver) return;
 
-      // Top version tabs
       $('versionTabs').innerHTML = state.versions.map(v => {
         const active = v.id === state.currentVersionId;
         const cnt = (v.userFeedback || []).length;
@@ -468,7 +709,21 @@
         renderAll();
       });
 
-      document.querySelectorAll('[data-view]').forEach(b => b.className = 'btn ' + (b.dataset.view === state.viewMode ? 'active-dark' : ''));
+      const canCompare = state.versions.length >= 2;
+      if (!canCompare && (state.viewMode === 'split' || state.viewMode === 'curtain')) state.viewMode = 'topology';
+      document.querySelectorAll('[data-view]').forEach(b => {
+        const isCompareBtn = b.dataset.view === 'split' || b.dataset.view === 'curtain';
+        const locked = isCompareBtn && !canCompare;
+        b.disabled = locked;
+        b.title = locked ? '当前仅 1 个版本，至少需要 2 个版本（如 v0 旧版 vs v1 新版）才可对比' : '';
+        b.className = 'btn ' + (locked ? 'disabled' : (b.dataset.view === state.viewMode ? 'active-dark' : ''));
+      });
+
+      document.querySelectorAll('[data-device]').forEach(b => {
+        const active = b.dataset.device === state.deviceMode;
+        b.className = 'btn ' + (active ? (b.dataset.device === 'mobile' ? 'active-h5' : 'active-dark') : '');
+      });
+
       $('toggleAiBtn').style.color = state.showAi ? '#38BDF8' : '#6B7280';
       $('toggleHumanBtn').style.color = state.showHuman ? '#F59E0B' : '#6B7280';
       document.querySelectorAll('[data-tool]').forEach(b => {
@@ -476,37 +731,105 @@
       });
 
       const hint = $('toolHint');
-      if (state.toolMode === 'pan') {
+      if (state.toolMode === 'pan' || state.spaceDown) {
         hint.style.display = 'none';
         $('topoViewport').className = 'viewport pan';
       } else {
         hint.style.display = 'flex';
-        $('toolHintMsg').textContent = state.toolMode === 'pin' ? '图钉模式：点击任意画板放置批注点' : '框选模式：在任意画板上拖拽区域写批注';
+        $('toolHintMsg').textContent = state.toolMode === 'pin' ? '图钉模式：点击画板放置批注（按住 Space 可临时拖动）' : '框选模式：拖拽区域写批注（按住 Space 可临时拖动）';
         $('topoViewport').className = 'viewport draw';
       }
 
       $('topoViewport').classList.toggle('hidden', state.viewMode !== 'topology');
       $('splitViewport').classList.toggle('hidden', state.viewMode !== 'split');
       $('curtainViewport').classList.toggle('hidden', state.viewMode !== 'curtain');
-      $('compareSubBar').classList.toggle('hidden', state.viewMode === 'topology');
+      $('designViewport').classList.toggle('hidden', state.viewMode !== 'design');
+      $('demoViewport').classList.toggle('hidden', state.viewMode !== 'demo');
+      $('compareSubBar').classList.toggle('hidden', !(state.viewMode === 'split' || state.viewMode === 'curtain'));
+      $('designSubBar').classList.toggle('hidden', state.viewMode !== 'design');
+      $('zoomDock').classList.toggle('hidden', !isCamView());
+      $('annotToggleGroup').classList.toggle('hidden', !isCamView());
 
       if (state.viewMode === 'topology') renderTopology(ver);
-      else {
+      else if (state.viewMode === 'split' || state.viewMode === 'curtain') {
         renderCompareControls();
         if (state.viewMode === 'split') renderSplit();
         else renderCurtain();
-      }
+      } else if (state.viewMode === 'design') renderDesignView();
+      else if (state.viewMode === 'demo') renderDemoView();
+
+      if (isCamView()) applyCamera(false);
       renderInspector(ver);
     }
 
+    function renderDesignView() {
+      $('subSpecimenBtn').className = 'btn ' + (state.designSub === 'specimen' ? 'active-accent' : '');
+      $('subMdBtn').className = 'btn ' + (state.designSub === 'md' ? 'active-accent' : '');
+      $('subSpecimenBtn').classList.toggle('hidden', !state.extras.specimen);
+      $('subMdBtn').classList.toggle('hidden', !state.extras.designMd);
+
+      const showSpec = state.designSub === 'specimen' && state.extras.specimen;
+      $('specimenWrap').classList.toggle('hidden', !showSpec);
+      $('designMdWrap').classList.toggle('hidden', showSpec);
+
+      if (showSpec) {
+        if (!state.loadedFrames.specimen) {
+          $('specimenFrame').src = resolveSrc(state.extras.specimen);
+          state.loadedFrames.specimen = true;
+        }
+        const isH5 = state.deviceMode === 'mobile';
+        $('specimenWrap').className = 'embed-frame-wrap' + (isH5 ? ' h5-shell' : '');
+        $('specimenFrame').className = 'embed-iframe' + (isH5 ? ' h5-phone' : '');
+      } else {
+        $('designMdWrap').innerHTML = renderSimpleMarkdown(state.extras.designMd);
+      }
+    }
+
+    function renderDemoView() {
+      if (state.extras.demo && !state.loadedFrames.demo) {
+        $('demoFrame').src = resolveSrc(state.extras.demo);
+        state.loadedFrames.demo = true;
+      }
+      const isH5 = state.deviceMode === 'mobile';
+      $('demoWrap').className = 'embed-frame-wrap' + (isH5 ? ' h5-shell' : '');
+      $('demoFrame').className = 'embed-iframe' + (isH5 ? ' h5-phone' : '');
+    }
+
+    function getTopoLayout() {
+      const isH5 = state.deviceMode === 'mobile';
+      return (state.config.screens || []).map((s, idx) => {
+        if (!isH5) return s;
+        const col = idx % 4;
+        const row = Math.floor(idx / 4);
+        return { ...s, x: 70 + col * 360, y: 90 + row * 710, w: 290, h: 610 };
+      });
+    }
+
+    function focusScreen(screenId) {
+      const s = getTopoLayout().find(item => item.id === screenId);
+      if (!s) return;
+      state.selectedScreenId = screenId;
+      const vp = $('topoViewport').getBoundingClientRect();
+      const pad = 64;
+      const z = Math.max(0.4, Math.min(1.6, Math.min((vp.width - pad) / s.w, (vp.height - pad - 44) / (s.h + 44))));
+      state.cams.topology = {
+        x: (vp.width - s.w * z) / 2 - s.x * z,
+        y: (vp.height - (s.h + 44) * z) / 2 - s.y * z,
+        z
+      };
+      applyCamera(true);
+      renderInspector(getVer());
+    }
+
     function renderTopology(ver) {
-      $('canvasWorld').style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
-      $('zoomLabel').textContent = Math.round(state.zoom * 100) + '%';
+      const layoutScreens = getTopoLayout();
+      const byId = Object.fromEntries(layoutScreens.map(s => [s.id, s]));
+      const isH5 = state.deviceMode === 'mobile';
 
       const svg = $('edgesSvg');
       const defs = svg.querySelector('defs').outerHTML;
       svg.innerHTML = defs + (state.config.edges || []).map(e => {
-        const a = getScreen(e.from), b = getScreen(e.to);
+        const a = byId[e.from], b = byId[e.to];
         if (!a || !b) return '';
         const x1 = a.x + a.w + 8, y1 = a.y + a.h / 2 + 20;
         const x2 = b.x - 10, y2 = b.y + b.h / 2 + 20;
@@ -517,21 +840,28 @@
       }).join('');
 
       const layer = $('artboardsLayer');
-      layer.innerHTML = (state.config.screens || []).map(s => {
+      layer.innerHTML = layoutScreens.map(s => {
         const sData = (ver.screens || {})[s.id] || {};
         const b = badgeInfo(sData, ver);
         const sel = s.id === state.selectedScreenId ? 'selected' : '';
         return `
-          <div class="artboard ${sel}" style="left:${s.x}px;top:${s.y}px;width:${s.w}px;">
+          <div class="artboard ${isH5 ? 'phone-frame' : ''} ${sel}" style="left:${s.x}px;top:${s.y}px;width:${s.w}px;" data-artboard="${s.id}">
             <div class="artboard-head" data-select="${s.id}">
-              <div><strong>${esc(s.name)}</strong> <span class="mono" style="font-size:10px;color:#6B7280;">${esc(s.route || '')}</span></div>
-              <span class="badge ${b.cls}">${esc(b.text)}</span>
+              <div style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                <strong>${esc(s.name)}</strong> <span class="mono" style="font-size:10px;color:#6B7280;">${esc(s.route || '')}</span>
+              </div>
+              <div class="row" style="gap:4px;">
+                <span class="badge ${b.cls}">${esc(b.text)}</span>
+                <button class="btn" data-quick-full="${s.id}" style="padding:2px 5px;font-size:11px;" title="全屏放大细看此页">⛶</button>
+              </div>
             </div>
+            ${isH5 ? '<div class="phone-notch"><div class="phone-island"></div></div>' : ''}
             <div class="surface" style="height:${s.h}px;" data-surface="${s.id}">
               ${renderMedia(sData)}
               ${renderAnnotations(ver, s.id)}
               <div class="box-draft"></div>
             </div>
+            ${isH5 ? '<div class="phone-homebar"></div>' : ''}
           </div>
         `;
       }).join('');
@@ -549,37 +879,44 @@
       const opts = state.versions.map(v => `<option value="${v.id}">${esc(v.label || v.id)}</option>`).join('');
       $('baseVerSel').innerHTML = opts; $('targetVerSel').innerHTML = opts;
       $('baseVerSel').value = state.baseVersionId; $('targetVerSel').value = state.targetVersionId;
+      $('sameVerWarn').classList.toggle('hidden', state.baseVersionId !== state.targetVersionId);
     }
 
     function renderSplit() {
       const bv = getVer(state.baseVersionId), tv = getVer(state.targetVersionId);
       const s = getScreen(state.selectedScreenId);
-      const wrap = $('splitViewport');
+      const isH5 = state.deviceMode === 'mobile';
+      const w = isH5 ? 370 : 680;
+      const h = isH5 ? 800 : 425;
+      const radius = isH5 ? '30px' : '12px';
+      const border = isH5 ? '4px solid #2E3646' : '1px solid #2E3542';
       const cardHtml = (v, prefix) => {
         const sd = (v.screens || {})[s.id] || {};
         const b = badgeInfo(sd, v);
         return `
-          <div style="display:flex;flex-direction:column;gap:8px;">
+          <div class="split-card" style="width:${w}px;">
             <div class="row" style="justify-content:space-between;">
-              <strong>${prefix}：${esc(v.label || v.id)}</strong>
+              <strong>${prefix}：${esc(v.label || v.id)} ${isH5 ? '(H5)' : ''}</strong>
               <span class="badge ${b.cls}">${esc(b.text)}</span>
             </div>
-            <div class="surface" style="aspect-ratio:16/10;border-radius:12px;border:1px solid #2E3542;" data-surface="${s.id}">
+            <div class="surface" style="width:${w}px;height:${h}px;border-radius:${radius};border:${border};" data-surface="${s.id}">
               ${renderMedia(sd)}
               ${renderAnnotations(v, s.id)}
               <div class="box-draft"></div>
             </div>
           </div>`;
       };
-      wrap.innerHTML = cardHtml(bv, '基准版') + cardHtml(tv, '对比版');
-      bindSurfaceEvents(wrap);
+      $('splitInner').innerHTML = cardHtml(bv, '基准版') + cardHtml(tv, '对比版');
+      bindSurfaceEvents($('splitInner'));
     }
 
     function renderCurtain() {
       const bv = getVer(state.baseVersionId), tv = getVer(state.targetVersionId);
       const s = getScreen(state.selectedScreenId);
-      $('curtainLeftLabel').textContent = `左侧：${bv.label || bv.id}`;
-      $('curtainRightLabel').textContent = `右侧：${tv.label || tv.id}`;
+      const isH5 = state.deviceMode === 'mobile';
+      $('curtainLeftLabel').textContent = `左侧：${bv.label || bv.id}${isH5 ? ' (H5)' : ''}`;
+      $('curtainRightLabel').textContent = `右侧：${tv.label || tv.id}${isH5 ? ' (H5)' : ''}`;
+      $('curtainBox').className = 'curtain-box' + (isH5 ? ' h5-mode' : '');
       $('curtainBaseLayer').innerHTML = renderMedia((bv.screens || {})[s.id]);
       $('curtainTargetLayer').innerHTML = renderMedia((tv.screens || {})[s.id]);
       $('curtainTargetLayer').style.clipPath = `inset(0 0 0 ${state.curtainPct}%)`;
@@ -591,7 +928,7 @@
       const sData = (ver.screens || {})[s?.id] || {};
       const b = badgeInfo(sData, ver);
       $('inspTitle').textContent = s ? s.name : '未选择';
-      $('inspRoute').textContent = `${s?.route || ''} · 溯源: ${sData.origin_version || ver.id}`;
+      $('inspRoute').textContent = `${s?.route || ''} · ${state.deviceMode === 'mobile' ? 'H5 390×844' : '桌面 1440×900'} · 溯源: ${sData.origin_version || ver.id}`;
       $('inspBadge').textContent = b.text;
       $('inspBadge').className = 'badge ' + b.cls;
       $('fbBadgeCount').textContent = (ver.userFeedback || []).length;
@@ -656,8 +993,20 @@
     }
 
     function bindSurfaceEvents(root) {
-      root.querySelectorAll('[data-select]').forEach(el => el.onclick = e => {
-        e.stopPropagation(); state.selectedScreenId = el.dataset.select; renderAll();
+      root.querySelectorAll('[data-select]').forEach(el => {
+        el.onclick = e => {
+          if (e.target.closest('[data-quick-full]')) return;
+          e.stopPropagation(); state.selectedScreenId = el.dataset.select; renderAll();
+        };
+        el.ondblclick = e => { e.stopPropagation(); focusScreen(el.dataset.select); };
+      });
+      root.querySelectorAll('[data-quick-full]').forEach(btn => btn.onclick = e => {
+        e.stopPropagation();
+        state.selectedScreenId = btn.dataset.quickFull;
+        if (state.versions.length >= 2) state.viewMode = 'curtain';
+        if (!state.isImmersive) toggleFullscreen();
+        renderAll();
+        setTimeout(() => fitView(true), 90);
       });
       root.querySelectorAll('[data-pin-screen]').forEach(el => el.onclick = e => {
         e.stopPropagation();
@@ -667,9 +1016,19 @@
       });
       root.querySelectorAll('[data-surface]').forEach(surf => {
         const sid = surf.dataset.surface;
+        surf.ondblclick = e => {
+          if (state.viewMode === 'topology' && state.toolMode === 'pan') {
+            e.stopPropagation();
+            focusScreen(sid);
+          }
+        };
         surf.onmousedown = e => {
+          if (e.button === 1 || state.spaceDown) return; // Let camera pan handle middle-click or Space+drag
           if (e.target.closest('[data-pin-screen]')) return;
-          if (state.toolMode === 'pan') { state.selectedScreenId = sid; renderAll(); return; }
+          if (state.toolMode === 'pan' || state.viewMode !== 'topology') {
+            state.selectedScreenId = sid;
+            return;
+          }
           e.stopPropagation();
           const rect = surf.getBoundingClientRect();
           const sx = ((e.clientX - rect.left) / rect.width) * 100;
@@ -712,15 +1071,35 @@
       setTimeout(() => $('annotInput').focus(), 30);
     }
 
-    function fitView() {
-      const vp = $('topoViewport').getBoundingClientRect();
-      if (!state.config.screens.length) return;
-      const maxX = Math.max(...state.config.screens.map(s => s.x + s.w)) + 80;
-      const maxY = Math.max(...state.config.screens.map(s => s.y + s.h)) + 100;
-      state.zoom = Math.max(0.3, Math.min(0.95, Math.min((vp.width - 40) / maxX, (vp.height - 80) / maxY)));
-      state.panX = Math.max(16, (vp.width - maxX * state.zoom) / 2);
-      state.panY = Math.max(16, (vp.height - maxY * state.zoom) / 2);
-      if (state.viewMode === 'topology') renderTopology(getVer());
+    function fitView(smooth = true) {
+      if (!isCamView()) return;
+      const vp = activeViewportEl().getBoundingClientRect();
+      if (vp.width < 10 || vp.height < 10) return;
+
+      if (state.viewMode === 'topology') {
+        const screens = getTopoLayout();
+        if (!screens.length) return;
+        const minX = Math.min(...screens.map(s => s.x));
+        const minY = Math.min(...screens.map(s => s.y));
+        const maxX = Math.max(...screens.map(s => s.x + s.w));
+        const maxY = Math.max(...screens.map(s => s.y + s.h + 46));
+        const cw = maxX - minX, ch = maxY - minY;
+        const z = Math.max(0.22, Math.min(1.0, Math.min((vp.width - 72) / cw, (vp.height - 96) / ch)));
+        state.cams.topology = { x: (vp.width - cw * z) / 2 - minX * z, y: (vp.height - ch * z) / 2 - minY * z, z };
+      } else if (state.viewMode === 'split') {
+        const isH5 = state.deviceMode === 'mobile';
+        const cw = isH5 ? 370 * 2 + 28 : 680 * 2 + 28;
+        const ch = isH5 ? 840 : 465;
+        const z = Math.max(0.35, Math.min(1.15, Math.min((vp.width - 64) / cw, (vp.height - 84) / ch)));
+        state.cams.split = { x: (vp.width - cw * z) / 2, y: Math.max(20, (vp.height - ch * z) / 2), z };
+      } else if (state.viewMode === 'curtain') {
+        const isH5 = state.deviceMode === 'mobile';
+        const cw = isH5 ? 390 : 1080;
+        const ch = isH5 ? 884 : 715;
+        const z = Math.max(0.35, Math.min(1.25, Math.min((vp.width - 64) / cw, (vp.height - 84) / ch)));
+        state.cams.curtain = { x: (vp.width - cw * z) / 2, y: Math.max(16, (vp.height - ch * z) / 2), z };
+      }
+      applyCamera(smooth);
     }
 
     async function saveFeedbackToDisk() {
@@ -750,20 +1129,105 @@
       }
     }
 
-    // Bind global UI events
-    document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { state.viewMode = b.dataset.view; renderAll(); });
+    // Unified Pan & Zoom Engine for Topology / Split / Curtain
+    let panning = false, panStartX = 0, panStartY = 0, camStartX = 0, camStartY = 0, panVp = null;
+    ['topoViewport', 'splitViewport', 'curtainViewport'].forEach(vpId => {
+      const vp = $(vpId);
+      vp.addEventListener('mousedown', e => {
+        if (e.target.closest('button, select, input, .curtain-divider')) return;
+        const isMiddle = e.button === 1;
+        const allowPan = isMiddle || state.spaceDown || state.viewMode !== 'topology' || state.toolMode === 'pan';
+        if (!allowPan) return;
+        if (isMiddle) e.preventDefault();
+        panning = true;
+        panVp = vp;
+        panVp.classList.add('panning');
+        panStartX = e.clientX; panStartY = e.clientY;
+        const cam = activeCam();
+        camStartX = cam.x; camStartY = cam.y;
+      });
+      vp.addEventListener('dblclick', e => {
+        if (e.target.closest('[data-artboard], button, .curtain-box')) return;
+        fitView(true);
+      });
+      vp.addEventListener('wheel', e => {
+        e.preventDefault();
+        if (e.shiftKey && !e.ctrlKey && !e.metaKey) {
+          const cam = activeCam();
+          cam.x -= (e.deltaY || e.deltaX);
+          applyCamera(false);
+          return;
+        }
+        // Smooth exponential zoom centered at cursor (supports mouse wheel + trackpad pinch)
+        const sensitivity = e.ctrlKey ? 0.008 : 0.0018;
+        const delta = Math.max(-180, Math.min(180, e.deltaY));
+        const factor = Math.exp(-delta * sensitivity);
+        zoomAtPoint(factor, e.clientX, e.clientY, false);
+      }, { passive: false });
+    });
+
+    window.addEventListener('mousemove', e => {
+      if (!panning) return;
+      const cam = activeCam();
+      cam.x = camStartX + (e.clientX - panStartX);
+      cam.y = camStartY + (e.clientY - panStartY);
+      applyCamera(false);
+    });
+    window.addEventListener('mouseup', () => {
+      if (panning && panVp) panVp.classList.remove('panning');
+      panning = false; panVp = null;
+    });
+
+    // Curtain Drag (works accurately at any camera zoom!)
+    let dragC = false;
+    $('curtainDivider').onmousedown = e => { e.preventDefault(); e.stopPropagation(); dragC = true; };
+    window.addEventListener('mousemove', e => {
+      if (!dragC) return;
+      const r = $('curtainBox').getBoundingClientRect();
+      state.curtainPct = Math.max(2, Math.min(98, ((e.clientX - r.left) / r.width) * 100));
+      $('curtainTargetLayer').style.clipPath = `inset(0 0 0 ${state.curtainPct}%)`;
+      $('curtainDivider').style.left = `${state.curtainPct}%`;
+    });
+    window.addEventListener('mouseup', () => dragC = false);
+
+    // Topbar & Dock Events
+    document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => {
+      if ((b.dataset.view === 'split' || b.dataset.view === 'curtain') && state.versions.length < 2) {
+        showToast('当前仅 1 个版本，需先补拍旧版 v0 或生成 v2 后才可开启对比');
+        return;
+      }
+      state.viewMode = b.dataset.view;
+      renderAll();
+      if (isCamView()) setTimeout(() => fitView(false), 30);
+    });
+    document.querySelectorAll('[data-design-sub]').forEach(b => b.onclick = () => {
+      state.designSub = b.dataset.designSub;
+      renderDesignView();
+    });
+    document.querySelectorAll('[data-device]').forEach(b => b.onclick = () => {
+      state.deviceMode = b.dataset.device;
+      renderAll();
+      if (isCamView()) setTimeout(() => fitView(true), 40);
+    });
     document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => { state.toolMode = b.dataset.tool; renderAll(); });
     document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { state.inspectorTab = b.dataset.tab; renderInspector(getVer()); });
     document.querySelectorAll('.prio-btn').forEach(b => b.onclick = () => { state.prio = b.dataset.prio; showToast('优先级：' + b.textContent); });
     $('toggleAiBtn').onclick = () => { state.showAi = !state.showAi; renderAll(); };
     $('toggleHumanBtn').onclick = () => { state.showHuman = !state.showHuman; renderAll(); };
     $('exitToolBtn').onclick = () => { state.toolMode = 'pan'; renderAll(); };
-    $('reloadBtn').onclick = () => { loadBoard().then(() => showToast('已刷新本地版本列表')); };
+    $('reloadBtn').onclick = () => { state.loadedFrames = { specimen: false, demo: false }; loadBoard().then(() => showToast('已刷新本地版本与规范')); };
+    $('fullscreenBtn').onclick = toggleFullscreen;
+    $('dockFullscreenBtn').onclick = toggleFullscreen;
     $('baseVerSel').onchange = e => { state.baseVersionId = e.target.value; renderAll(); };
     $('targetVerSel').onchange = e => { state.targetVersionId = e.target.value; renderAll(); };
-    $('zoomInBtn').onclick = () => { state.zoom = Math.min(1.5, state.zoom + 0.1); renderTopology(getVer()); };
-    $('zoomOutBtn').onclick = () => { state.zoom = Math.max(0.3, state.zoom - 0.1); renderTopology(getVer()); };
-    $('fitBtn').onclick = fitView;
+    $('zoomInBtn').onclick = () => zoomToCenter(1.22, true);
+    $('zoomOutBtn').onclick = () => zoomToCenter(1 / 1.22, true);
+    $('oneToOneBtn').onclick = () => {
+      if (!isCamView()) return;
+      const cam = activeCam();
+      zoomToCenter(1 / cam.z, true);
+    };
+    $('fitBtn').onclick = () => fitView(true);
     $('cancelAnnotBtn').onclick = () => { $('annotModal').style.display = 'none'; state.pending = null; };
     $('confirmAnnotBtn').onclick = () => {
       const txt = $('annotInput').value.trim();
@@ -782,49 +1246,54 @@
     $('copyPromptBtn').onclick = () => {
       const ver = getVer();
       const nextNum = parseInt(ver.id.replace(/\D/g, '') || '1', 10) + 1;
-      const prompt = `请读取 .redesign-board/versions/${ver.id}/user-feedback.json 中的全部批注，严格按 Copy-on-Write 按页锁定协议生成 v${nextNum}：仅定向修改有批注的页面并输出到 .redesign-board/versions/v${nextNum}/screens/，所有未批注页面在 manifest.json 中保持 locked: true 并 inherited_from: "${ver.id}"。严禁修改 src/ 正式业务代码，完成后通知我刷新评审画板。`;
+      const prompt = `请读取 .redesign-board/versions/${ver.id}/user-feedback.json 中的全部批注，严格按 Copy-on-Write 按页锁定协议生成 v${nextNum}：仅定向修改有批注的页面并输出到 .redesign-board/versions/v${nextNum}/screens/（同步更新桌面 src 与 H5 mobileSrc），所有未批注页面在 manifest.json 中保持 locked: true 并 inherited_from: "${ver.id}"。严禁修改 src/ 正式业务代码，完成后通知我刷新评审画板。`;
       copyText(prompt);
       showToast('已复制按页锁定迭代指令，可直接粘贴给本地 AI');
     };
 
-    // Pan & Zoom
-    let panning = false, px = 0, py = 0;
-    $('topoViewport').onmousedown = e => {
-      if (state.toolMode !== 'pan' || e.target.closest('button')) return;
-      panning = true; px = e.clientX - state.panX; py = e.clientY - state.panY;
-    };
-    window.addEventListener('mousemove', e => {
-      if (!panning) return;
-      state.panX = e.clientX - px; state.panY = e.clientY - py;
-      $('canvasWorld').style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
+    document.addEventListener('fullscreenchange', () => {
+      if (!document.fullscreenElement && state.isImmersive) {
+        state.isImmersive = false;
+        $('appRoot').classList.remove('immersive');
+        $('fullscreenBtn').textContent = '⛶ 全屏';
+        $('dockFullscreenBtn').textContent = '⛶';
+      }
     });
-    window.addEventListener('mouseup', () => panning = false);
-    $('topoViewport').addEventListener('wheel', e => {
-      e.preventDefault();
-      state.zoom = Math.max(0.3, Math.min(1.5, state.zoom + (e.deltaY > 0 ? -0.06 : 0.06)));
-      $('canvasWorld').style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
-      $('zoomLabel').textContent = Math.round(state.zoom * 100) + '%';
-    }, { passive: false });
 
-    // Curtain Drag
-    let dragC = false;
-    $('curtainDivider').onmousedown = e => { e.preventDefault(); dragC = true; };
-    window.addEventListener('mousemove', e => {
-      if (!dragC) return;
-      const r = $('curtainBox').getBoundingClientRect();
-      state.curtainPct = Math.max(2, Math.min(98, ((e.clientX - r.left) / r.width) * 100));
-      $('curtainTargetLayer').style.clipPath = `inset(0 0 0 ${state.curtainPct}%)`;
-      $('curtainDivider').style.left = `${state.curtainPct}%`;
-    });
-    window.addEventListener('mouseup', () => dragC = false);
-
-    // Shortcuts
+    // Keyboard shortcuts + Space temporary hand tool
     window.addEventListener('keydown', e => {
       if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
+      if (e.code === 'Space' && !state.spaceDown) {
+        e.preventDefault();
+        state.spaceDown = true;
+        $('topoViewport').className = 'viewport pan';
+        return;
+      }
       const k = e.key.toLowerCase();
-      if (k === 'v' || k === 'escape') { state.toolMode = 'pan'; $('annotModal').style.display = 'none'; renderAll(); }
+      if (k === 'f') { e.preventDefault(); toggleFullscreen(); }
+      else if (k === 'escape') {
+        if (state.isImmersive) toggleFullscreen();
+        state.toolMode = 'pan'; $('annotModal').style.display = 'none'; renderAll();
+      }
+      else if (k === 'v') { state.toolMode = 'pan'; renderAll(); }
       else if (k === 'p') { state.toolMode = 'pin'; renderAll(); }
       else if (k === 'b') { state.toolMode = 'box'; renderAll(); }
+      else if (k === '+' || k === '=') zoomToCenter(1.22, true);
+      else if (k === '-') zoomToCenter(1 / 1.22, true);
+      else if (k === '0') fitView(true);
+      else if (k === '1' && isCamView()) zoomToCenter(1 / activeCam().z, true);
+      else if (state.viewMode === 'curtain' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        e.preventDefault();
+        state.curtainPct = Math.max(2, Math.min(98, state.curtainPct + (e.key === 'ArrowLeft' ? -3 : 3)));
+        $('curtainTargetLayer').style.clipPath = `inset(0 0 0 ${state.curtainPct}%)`;
+        $('curtainDivider').style.left = `${state.curtainPct}%`;
+      }
+    });
+    window.addEventListener('keyup', e => {
+      if (e.code === 'Space') {
+        state.spaceDown = false;
+        if (state.toolMode !== 'pan') $('topoViewport').className = 'viewport draw';
+      }
     });
 
     loadBoard();
