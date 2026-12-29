@@ -19,7 +19,7 @@ description: End-to-end frontend UI/UX redesign, clean-slate total rebuild & vis
 
 - **Gate 1 — 诊断与范围确认（只读，禁止写业务代码）**：
   - **Mode A**：完成代码只读摸底 → `1440×900` 实景采图 → 将旧版截屏与 AI 诊断红标写入 `.redesign-board/versions/v1/` 并启动本地评审画板（`python3 scripts/review_board.py --dir .redesign-board`）→ **停下等用户在画板中确认诊断结论与改造范围**。
-  - **Mode B**：完成视觉隔离下的纯文本《无头内容与能力清单》剥离 → **停下等用户确认保留的业务边界**。
+  - **Mode B**：完成视觉隔离下的纯文本《无头内容与能力清单》剥离，并将结构化业务契约与反幻觉禁词落盘至 `.redesign-board/headless-manifest.json`（`python3 scripts/feature_parity_audit.py --init-template .redesign-board/headless-manifest.json`）→ **停下等用户确认保留的业务边界**。
 - **Gate 2 — 亮点选点 + 自我否定 + 独立原型 + 0–10 分数跃迁与画板多轮迭代（严禁修改 `src/` 正式源码）**：
   - **前置选点与内部死磕（加载 `references/director-craft-loop.md`）**：先向用户提供 **5–10 选 2–3 的《项目专属亮点视觉菜单》**（带白话画面描述 + 真实成品参考链接）；用户勾选后，AI 在内部完成**跨媒介导演级多轮自我否定**（含 Diegetic 设计与核心区可用性守门），再构建 **`DESIGN.md`** + **独立视觉规范标本页（`design-specimen.html`）** + **可交互独立 HTML 原型（`preview-demo.html`）**，并完成**逐场景/关键帧实景视觉验收**后才写入 `.redesign-board/versions/v2/` 交付评审。
   - **0–10 分数驱动跃迁 × 按页锁定迭代（Copy-on-Write）**：每次交付请用户打 **0–10 分**——**0–4 分**禁止原地微调，直接跨范式推翻重做并拉出 3–5 个高反差真实成品让用户指认；**5–7 分**用 2–3 道零术语感官 A/B 题配反差参考校准；**8–9 分**锁死宏观结构（结合 `references/review-canvas-protocol.md`，未批注页标记 `locked: true` 零改动继承），只精雕弹簧阻尼、≤200ms 时序、光学对齐、材质细节与可选微音效。
@@ -41,6 +41,7 @@ description: End-to-end frontend UI/UX redesign, clean-slate total rebuild & vis
 - `references/tactile-motion-engine.md`: **4 层光学渲染管线、弹簧物理引擎与微交互铁律** — 消除塑料感（线性噪点、方向光与菲涅尔边、真实阻尼弹簧、IGN 抖动抗色带）、Canvas2D vs WebGL2 阈值、四态可打断微交互与媒介平权准则。
 - `references/dashboard-craft.md`: **高审美 Dashboard 工艺与 15 套平权表现力流派** — `A00` 第一性原理原创优先 + `70/30` 基因混血 + 15 套平权材质/排版/暗夜流派（`A01–A15`，强制反默认毛玻璃门禁）、非对称 Bento 比例与定制数据原语。
 - `scripts/layout_validator.py`: **Playwright 真实渲染桌面+移动端三视口 Fail-Closed 体检器（`--mobile` 同测 `1440×900`、`390×844` 与 `375×667`，拦截溢出掩盖、6+底栏、双主CTA、三层套娃、<16px输入框、破损图标与QA控件外露）** — Gate 2 交付前在 `1440×900` 与 `390×844` 下实测横向溢出、文字裁切、按钮碰撞、可读字号、首屏四横带留白均衡与控制台报错。
+- `scripts/feature_parity_audit.py`: **Fail-Closed 功能与业务口径零丢失体检器（`--playwright` 逐屏实测）** — 对照 `.redesign-board/headless-manifest.json` 自动核查必留画面、核心功能/字段词、最少交互控件数及反幻觉业务禁词（防“删功能换 0 ERROR”与错误业务口径编造）。
 - `references/design-vocabulary.md`: **反向设计术语词典** — 将日常口语/模糊体感一步翻译为精确设计工程术语，并提供 `distill / bolder / quieter / polish` 单步导演调优动词。
 - `references/review-canvas-protocol.md`: **视觉评审画板与 Copy-on-Write 按页锁定迭代协议** — `.redesign-board/` 目录隔离规范、`board-config.json` / `manifest.json` / `user-feedback.json` 契约、按页锁定继承规则与共享样式漂移预警。
 - `scripts/review_board.py`: **零依赖 Python 标准库本地评审画板服务** — 支持 `--init`（自动写入 `.gitignore`）、本地 `127.0.0.1` 实时画板与批注落盘、一键删单版/清空重做（`--reset` / `--keep-v0` / `--purge` 及 UI 按钮）、`--export-static` 导出单文件离线快照。
@@ -75,7 +76,7 @@ description: End-to-end frontend UI/UX redesign, clean-slate total rebuild & vis
 1. **项目专属亮点视觉菜单（5–10 选 2–3）**：向用户展示 5–10 个带白话场景描述 + 真实成品参考链接的亮点候选，让用户勾选 2–3 个主角精雕，其余 90% 保持克制高可用。
 2. **内部多轮自我否定（含 Diegetic 与反 3D 堆砌）**：动笔前先在内部否决行业平庸模板，跨媒介探索最具叙事感与物理真实感的解法，并守住核心阅读/工作区的零干扰可用性。
 3. **规格与独立原型构建**：若涉及仪表盘先走 `dashboard-craft.md` 的 `A00` 原创优先路由；按 `design-system-spec.md` 声明 5 个风格旋钮、OKLCH 受约束色板与 APCA 对比度，输出 **`DESIGN.md`**、**`design-specimen.html`** 与 **全细节可交互独立原型 `preview-demo.html`**。
-4. **桌面 + H5 双端逐场景/关键帧实景视觉验收（不通过绝不交付）**：遵循 `references/mobile-h5-craft.md` 完成 H5 独立适配，依次运行 `slop_audit.py`、`asset_audit.py`、`layout_validator.py --mobile`，同步截取 `1440×900`（`src`）与 `390×844`（`mobileSrc`）实景图并逐帧检查，不够惊艳直接内部重做。
+4. **四门禁 + 桌面 + H5 双端逐场景/关键帧实景视觉验收（不通过绝不交付）**：遵循 `references/mobile-h5-craft.md` 完成 H5 独立适配，依次运行 **`feature_parity_audit.py --playwright`（业务功能/反幻觉零丢失）**、`slop_audit.py`、`asset_audit.py`、`layout_validator.py --mobile`，同步截取 `1440×900`（`src`）与 `390×844`（`mobileSrc`）实景图，并对照 `.redesign-board/headless-manifest.json` 逐帧核对信息密度与视觉质感，不够惊艳直接内部重做。
 5. **全页面零遗漏写入一站式评审画板并启动 0–10 分数跃迁迭代**：严禁只截 5–6 张汇总卡，须将全部一级页与核心二级业务页按角色分泳道写入 `.redesign-board/versions/v2/`（并把 `DESIGN.md`、`design-specimen.html`、`preview-demo.html` 放入 `.redesign-board/` 根目录由画板一站式承载）启动本地画板，向用户收集 **0–10 分评分**与画板批注——严格按 `0–4 分跨范式重做+成品指认 / 5–7 分感官 A/B 校准 / 8–9 分锁定精雕` 与 Copy-on-Write 按页锁定协议生成 `v3..vN`。
 6. **到达 Gate 2，强制停下等待用户明示定稿**——严禁提前修改任何 `src/` 正式业务代码。
 
