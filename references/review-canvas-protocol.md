@@ -155,7 +155,10 @@ python3 scripts/review_board.py --dir .redesign-board --purge             # 连 
 
 ## 5. 交互原型实时双层批注协议（Desktop / H5 同源批注）
 
-评审画板的「交互原型」视图支持在真实可交互原型（桌面 `1440×900` 与 H5 `390×844`）上无缝切换三种模式：
-- **交互浏览 (`V`)**：默认模式，批注覆盖层 `pointer-events: none`，点击完全透传给原型；已有批注标签仍悬浮可见，点击标签可定位右侧批注详情。
-- **图钉批注 (`P`) / 框选批注 (`B`)**：启用全尺寸批注覆盖层并按 `Esc` 随时退回浏览态（进出批注模式不误关原型内部已打开的弹窗/抽屉）。
-- **结构化落盘字段（兼容 `user-feedback.json`）**：自动记录 `viewMode: "prototype"`、`viewport: "desktop" | "h5"`、百分比 `x/y`（框选含 `w/h`）、滚动偏移 `scrollX/scrollY`、当前路由 `screenId/route` 以及同源 `elementFromPoint` 捕获的命中组件摘要 `targetElement`。按「当前子页 + 当前视口」过滤展示，切页或切端不串位。
+评审画板的「交互原型」视图支持**按版本独立挂载并切换交互原型**（如 `v0` 现状可交互审查、`v1`/`v2` 新原型对比）：
+- **按版本原型解析顺序**：① `manifest.json` 配置 `"prototypeProxy": "http://127.0.0.1:<port>"`（仅允许本机回环地址）时，`review_board.py` 自动以同源 `/live/<versionId>/` 反向代理该版本的真实前端应用（自动剥离 `X-Frame-Options` / `CSP` 并转发 `/api`、`/src`、`/@vite/client` 等同源请求，使 `v0` 真实 React/Vite 应用也能被同源 `elementFromPoint` 抓取与双态批注）；② `manifest.json` 显式声明的 `prototypeUrl`；③ 版本目录内的 `versions/<versionId>/preview-demo.html`；④ 非 `diagnosis` 版本兼容回退到根目录 `preview-demo.html`（严禁误将其挂给 `diagnosis` 旧版基线）。
+- **无原型版本提示**：切到未挂载原型的版本时不显示 `about:blank` 白屏，而是展示深色空态卡片（支持一键返回画板拓扑或切到有原型的版本），右侧栏也不会串页展示无关 AI 诊断。
+- **双态批注模式**（桌面 `1440×900` 与 H5 `390×844`）：
+  - **交互浏览 (`V`)**：默认模式，批注覆盖层 `pointer-events: none`，点击完全透传给原型；已有批注标签仍悬浮可见，点击标签可定位右侧批注详情。
+  - **图钉批注 (`P`) / 框选批注 (`B`)**：启用全尺寸批注覆盖层并按 `Esc` 随时退回浏览态（进出批注模式不误关原型内部已打开的弹窗/抽屉）。
+  - **结构化落盘字段（兼容 `user-feedback.json`）**：自动记录 `viewMode: "prototype"`、`viewport: "desktop" | "h5"`、百分比 `x/y`（框选含 `w/h`）、滚动偏移 `scrollX/scrollY`、当前路由 `screenId/route` 以及同源 `elementFromPoint` 捕获的命中组件摘要 `targetElement`。按「当前版本 + 当前子页 + 当前视口」过滤展示，切版、切页或切端不串位。

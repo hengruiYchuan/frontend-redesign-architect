@@ -239,6 +239,21 @@
       flex: 1; display: flex; align-items: center; justify-content: center; overflow: auto; padding: 0;
     }
     .embed-frame-wrap.h5-shell { padding: 20px; }
+    .embed-empty {
+      flex: 1; display: flex; align-items: center; justify-content: center;
+      padding: 24px; background: #0D0F12;
+    }
+    .embed-empty-card {
+      max-width: 480px; background: #14171C; border: 1px solid #2A3140; border-radius: 12px;
+      padding: 24px 26px; text-align: center; display: flex; flex-direction: column;
+      gap: 10px; align-items: center;
+    }
+    .embed-empty-tag {
+      font-size: 11px; color: #FCD34D; background: rgba(245,158,11,0.14);
+      border: 1px solid rgba(245,158,11,0.36); padding: 2px 10px; border-radius: 999px;
+    }
+    .embed-empty-card strong { font-size: 15px; color: #F3F4F6; }
+    .embed-empty-card p { font-size: 12px; color: #9CA3AF; line-height: 1.65; margin: 0; }
     .embed-iframe {
       width: 100%; height: 100%; border: 0; background: #fff;
     }
@@ -482,6 +497,17 @@
               </div>
             </div>
           </div>
+          <div class="embed-empty hidden" id="demoEmptyState">
+            <div class="embed-empty-card">
+              <span class="embed-empty-tag">交互原型未挂载</span>
+              <strong id="demoEmptyTitle">当前版本未挂载可交互原型</strong>
+              <p id="demoEmptyDesc">该版本仅包含静态截图快照，可返回「画板拓扑」标注截图，或切换到已挂载交互原型的版本。</p>
+              <div class="row" style="margin-top:12px;justify-content:center;flex-wrap:wrap;">
+                <button class="btn active-dark" id="demoBackTopoBtn">返回画板拓扑</button>
+                <button class="btn hidden" id="demoPickProtoBtn">切到有原型的版本</button>
+              </div>
+            </div>
+          </div>
         </div>
 
         <!-- Global Zoom + Fullscreen Dock -->
@@ -609,6 +635,7 @@
       curtainPct: 50,
       pending: null,
       prio: 'must',
+      loadedProtoKey: '',
       loadedFrames: { specimen: false, demo: false }
     };
 
@@ -673,6 +700,26 @@
       return isStaticMode ? src : '/files/' + src.replace(/^\/+/, '');
     }
 
+    function getProtoUrl(ver) {
+      if (!ver) return '';
+      if (ver.prototypeUrl !== undefined) return ver.prototypeUrl || '';
+      if (ver.type === 'diagnosis') return '';
+      return state.extras.demo || '';
+    }
+
+    function resolveProtoSrc(ver) {
+      const raw = getProtoUrl(ver);
+      if (!raw) return '';
+      if (raw.startsWith('http://') || raw.startsWith('https://') || raw.startsWith('data:')) return raw;
+      if (raw.startsWith('/')) return isStaticMode ? raw : raw;
+      return resolveSrc(raw);
+    }
+
+    function hasAnyProto() {
+      if (state.extras.hasAnyProto) return true;
+      return state.versions.some(v => Boolean(getProtoUrl(v)));
+    }
+
     function showToast(msg) {
       const t = $('toast');
       t.textContent = msg;
@@ -712,12 +759,12 @@
       state.extras = data.extras || { specimen: '', demo: '', designMd: '' };
 
       const hasDesign = Boolean(state.extras.specimen || state.extras.designMd);
-      const hasDemo = Boolean(state.extras.demo);
       $('navDesignBtn').classList.toggle('hidden', !hasDesign);
-      $('navDemoBtn').classList.toggle('hidden', !hasDemo);
       if (!state.extras.specimen && state.extras.designMd) state.designSub = 'md';
 
       if (!state.versions.length) {
+        $('navDemoBtn').classList.add('hidden');
+        if (state.viewMode === 'demo') state.viewMode = 'topology';
         $('versionTabs').innerHTML = '';
         $('artboardsLayer').innerHTML = '';
         $('edgesSvg').innerHTML = $('edgesSvg').querySelector('defs').outerHTML;
@@ -731,6 +778,9 @@
       if (!state.currentVersionId || !state.versions.some(v => v.id === state.currentVersionId)) {
         state.currentVersionId = state.versions[state.versions.length - 1].id;
       }
+      const hasAny = hasAnyProto();
+      $('navDemoBtn').classList.toggle('hidden', !hasAny);
+      if (!hasAny && state.viewMode === 'demo') state.viewMode = 'topology';
       state.baseVersionId = state.versions[0].id;
       state.targetVersionId = state.versions[state.versions.length - 1].id;
       if (!state.selectedScreenId && state.config.screens.length) {
@@ -818,6 +868,8 @@
     function renderAll() {
       const ver = getVer();
       if (!ver) return;
+      const currentProtoSrc = resolveProtoSrc(ver);
+      const hasCurrentProto = Boolean(currentProtoSrc);
 
       $('versionTabs').innerHTML = state.versions.map(v => {
         const active = v.id === state.currentVersionId;
@@ -825,18 +877,29 @@
         return `<button class="btn ${active ? 'active-accent' : ''}" data-ver="${v.id}">${esc(v.label || v.id)}${cnt ? ` (${cnt})` : ''}</button>`;
       }).join('');
       $('versionTabs').querySelectorAll('[data-ver]').forEach(b => b.onclick = () => {
+        if (state.currentVersionId === b.dataset.ver) return;
         state.currentVersionId = b.dataset.ver;
+        state.protoScreenId = '';
+        state.protoRoute = '';
+        state.protoTitle = '';
+        state.activeFeedbackId = '';
         renderAll();
       });
 
       const canCompare = state.versions.length >= 2;
       if (!canCompare && (state.viewMode === 'split' || state.viewMode === 'curtain')) state.viewMode = 'topology';
+      const hasAny = hasAnyProto();
+      if (!hasAny && state.viewMode === 'demo') state.viewMode = 'topology';
+      $('navDemoBtn').classList.toggle('hidden', !hasAny);
       document.querySelectorAll('[data-view]').forEach(b => {
-        const isCompareBtn = b.dataset.view === 'split' || b.dataset.view === 'curtain';
-        const locked = isCompareBtn && !canCompare;
+        const v = b.dataset.view;
+        const isCompareBtn = v === 'split' || v === 'curtain';
+        const locked = (isCompareBtn && !canCompare) || (v === 'demo' && !hasAny);
         b.disabled = locked;
-        b.title = locked ? '当前仅 1 个版本，至少需要 2 个版本（如 v0 旧版 vs v1 新版）才可对比' : '';
-        b.className = 'btn ' + (locked ? 'disabled' : (b.dataset.view === state.viewMode ? 'active-dark' : ''));
+        b.title = locked
+          ? (v === 'demo' ? '当前没有任何版本挂载交互原型' : '当前仅 1 个版本，至少需要 2 个版本（如 v0 旧版 vs v1 新版）才可对比')
+          : '';
+        b.className = 'btn ' + (locked ? 'disabled' : (v === state.viewMode ? 'active-dark' : ''));
       });
 
       document.querySelectorAll('[data-device]').forEach(b => {
@@ -868,8 +931,9 @@
       $('compareSubBar').classList.toggle('hidden', !(state.viewMode === 'split' || state.viewMode === 'curtain'));
       $('designSubBar').classList.toggle('hidden', state.viewMode !== 'design');
       $('zoomDock').classList.toggle('hidden', !isCamView());
-      $('annotToggleGroup').classList.toggle('hidden', !(isCamView() || state.viewMode === 'demo'));
-      $('demoToolGroup').classList.toggle('hidden', state.viewMode !== 'demo');
+      const showDemoTools = state.viewMode === 'demo' && hasCurrentProto;
+      $('annotToggleGroup').classList.toggle('hidden', !(isCamView() || showDemoTools));
+      $('demoToolGroup').classList.toggle('hidden', !showDemoTools);
       $('toggleAiBtn').classList.toggle('hidden', state.viewMode === 'demo');
 
       if (state.viewMode === 'topology') renderTopology(ver);
@@ -935,7 +999,7 @@
       if (!matched && dataKey) matched = screens.find(s => s.id.toLowerCase() === dataKey);
       if (!matched && hashKey) matched = screens.find(s => normalizeRouteKey(s.route) === hashKey);
       if (!matched && dataKey) matched = screens.find(s => normalizeRouteKey(s.route) === dataKey);
-      if (!matched && pathKey && pathKey !== 'files/preview-demo.html' && pathKey !== 'preview-demo.html') {
+      if (!matched && pathKey && !pathKey.startsWith('live/') && pathKey !== 'files/preview-demo.html' && pathKey !== 'preview-demo.html') {
         matched = screens.find(s => normalizeRouteKey(s.route) === pathKey);
       }
       const screenId = matched ? matched.id : (hashKey || dataKey || (screens[0]?.id || 'index'));
@@ -1203,9 +1267,43 @@
     }
 
     function renderDemoView() {
-      if (state.extras.demo && !state.loadedFrames.demo) {
-        $('demoFrame').src = resolveSrc(state.extras.demo);
-        state.loadedFrames.demo = true;
+      const ver = getVer();
+      const protoSrc = resolveProtoSrc(ver);
+      const hasProto = Boolean(protoSrc);
+      const emptyEl = $('demoEmptyState');
+      $('demoWrap').classList.toggle('hidden', !hasProto);
+      emptyEl.classList.toggle('hidden', hasProto);
+      if (!hasProto) {
+        $('demoAnnotPins').innerHTML = '';
+        $('demoModeBanner').classList.remove('show');
+        $('demoEmptyTitle').textContent = `版本 ${ver?.id || ''} 未挂载可交互原型`;
+        const otherVer = state.versions.find(v => getProtoUrl(v) && v.id !== ver?.id);
+        $('demoEmptyDesc').textContent = otherVer
+          ? `当前版本仅包含静态截图快照，可切回「画板拓扑」标注，或直接切换到 ${otherVer.label || otherVer.id} 查看交互原型。`
+          : '当前版本仅包含静态截图快照，请回到「画板拓扑」查看整站画布并在截图上做图钉或框选批注。';
+        const pickBtn = $('demoPickProtoBtn');
+        pickBtn.classList.toggle('hidden', !otherVer);
+        if (otherVer) {
+          pickBtn.textContent = `切到 ${otherVer.id} 查看交互原型`;
+          pickBtn.onclick = () => {
+            state.currentVersionId = otherVer.id;
+            state.protoScreenId = '';
+            state.protoRoute = '';
+            state.protoTitle = '';
+            state.activeFeedbackId = '';
+            renderAll();
+          };
+        }
+        return;
+      }
+      const protoKey = `${ver?.id || ''}::${protoSrc}`;
+      if (state.loadedProtoKey !== protoKey) {
+        state.loadedProtoKey = protoKey;
+        state.protoScreenId = '';
+        state.protoRoute = '';
+        state.protoTitle = '';
+        state.activeFeedbackId = '';
+        $('demoFrame').src = protoSrc;
       }
       const isH5 = state.deviceMode === 'mobile';
       const isAnnot = state.toolMode !== 'pan';
@@ -1358,47 +1456,67 @@
     }
 
     function renderInspector(ver) {
-      const s = getScreen(state.selectedScreenId);
+      if (!ver) return;
+      const isDemo = state.viewMode === 'demo';
+      const protoSrc = isDemo ? resolveProtoSrc(ver) : '';
+      const hasCurrentProto = Boolean(protoSrc);
+      const activeScreenId = (isDemo && hasCurrentProto)
+        ? (state.protoScreenId || state.selectedScreenId)
+        : state.selectedScreenId;
+      const s = getScreen(activeScreenId);
       const sData = (ver.screens || {})[s?.id] || {};
       const b = badgeInfo(sData, ver);
-      const isDemo = state.viewMode === 'demo';
-      const demoTitle = state.protoTitle || state.protoScreenId || (s ? s.name : '交互原型');
+      const demoTitle = state.protoTitle || s?.name || '交互原型';
       const demoRoute = state.protoRoute || (s?.route || '');
-      $('inspTitle').textContent = isDemo ? `交互原型 · ${demoTitle}` : (s ? s.name : '未选择');
-      $('inspRoute').textContent = isDemo
-        ? `${demoRoute} · ${state.deviceMode === 'mobile' ? 'H5 390×844' : '桌面 1440×900'} · 当前原型子页`
-        : `${s?.route || ''} · ${state.deviceMode === 'mobile' ? 'H5 390×844' : '桌面 1440×900'} · 溯源: ${sData.origin_version || ver.id}`;
-      $('inspBadge').textContent = b.text;
-      $('inspBadge').className = 'badge ' + b.cls;
+      if (isDemo && hasCurrentProto) {
+        $('inspTitle').textContent = `交互原型 · ${demoTitle}`;
+        $('inspRoute').textContent = `${demoRoute} · ${state.deviceMode === 'mobile' ? 'H5 390×844' : '桌面 1440×900'} · ${ver.label || ver.id}`;
+        $('inspBadge').textContent = `${ver.id} 原型`;
+        $('inspBadge').className = 'badge ' + (ver.type === 'diagnosis' ? 'badge-diag' : 'badge-upd');
+      } else if (isDemo && !hasCurrentProto) {
+        $('inspTitle').textContent = `交互原型 · ${ver.label || ver.id}`;
+        $('inspRoute').textContent = '当前版本未挂载可交互原型';
+        $('inspBadge').textContent = '无原型';
+        $('inspBadge').className = 'badge badge-lock';
+      } else {
+        $('inspTitle').textContent = s ? s.name : '未选择';
+        $('inspRoute').textContent = `${s?.route || ''} · ${state.deviceMode === 'mobile' ? 'H5 390×844' : '桌面 1440×900'} · 溯源: ${sData.origin_version || ver.id}`;
+        $('inspBadge').textContent = b.text;
+        $('inspBadge').className = 'badge ' + b.cls;
+      }
       $('fbBadgeCount').textContent = (ver.userFeedback || []).length;
 
       document.querySelectorAll('[data-tab]').forEach(t => t.className = 'insp-tab ' + (t.dataset.tab === state.inspectorTab ? 'active' : ''));
       const body = $('inspBody');
 
       if (state.inspectorTab === 'ai') {
-        let html = '';
-        if (sData.locked && sData.inherited_from) {
-          html += `<div class="card" style="border-color:rgba(16,185,129,0.35);background:rgba(16,185,129,0.08);">
-            <strong style="color:#6EE7B7;">🔒 已锁定继承自 ${esc(sData.inherited_from)}</strong>
-            <div style="font-size:11px;color:#A7F3D0;">本页未收到批注，Copy-on-Write 保护生效。</div>
-          </div>`;
+        if (isDemo && !hasCurrentProto) {
+          body.innerHTML = `<div class="card" style="color:var(--text-secondary);line-height:1.6;">当前版本（${esc(ver.id)}）未挂载可交互原型，不展示原型 AI 标注。可切回「画板拓扑」或切换上方版本标签。</div>`;
+        } else {
+          let html = '';
+          if (sData.locked && sData.inherited_from) {
+            html += `<div class="card" style="border-color:rgba(16,185,129,0.35);background:rgba(16,185,129,0.08);">
+              <strong style="color:#6EE7B7;">🔒 已锁定继承自 ${esc(sData.inherited_from)}</strong>
+              <div style="font-size:11px;color:#A7F3D0;">本页未收到批注，Copy-on-Write 保护生效。</div>
+            </div>`;
+          }
+          if (ver.type !== 'diagnosis' && ver.parent && Array.isArray(sData.changelog) && sData.changelog.length) {
+            html += `<div class="card"><strong>相对上一版改动</strong><ul style="margin:4px 0 0;padding-left:16px;color:var(--text-secondary);font-size:11px;line-height:1.6;">${sData.changelog.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>`;
+          }
+          if (Array.isArray(ver.dials) && ver.dials.length) {
+            html += `<div class="card"><strong style="color:#7DD3FC;">5 大风格旋钮</strong><div style="font-size:11px;color:var(--text-secondary);line-height:1.6;">${ver.dials.map(d => `• ${esc(d)}`).join('<br/>')}</div></div>`;
+          }
+          (sData.aiNotes || []).forEach((n, i) => {
+            html += `<div class="card">
+              <div class="row" style="justify-content:space-between;">
+                <strong>${i+1}. ${esc(n.title)}</strong>
+                <span class="badge ${ver.type === 'diagnosis' ? 'badge-diag' : 'badge-upd'}">${esc(n.severity || n.tag || '要点')}</span>
+              </div>
+              <div style="font-size:11px;color:var(--text-secondary);line-height:1.5;">${esc(n.desc)}</div>
+            </div>`;
+          });
+          body.innerHTML = html || '<div class="card" style="color:var(--text-muted);">该页面暂无 AI 标注记录。</div>';
         }
-        if (Array.isArray(sData.changelog) && sData.changelog.length) {
-          html += `<div class="card"><strong>相对上一版改动</strong><ul style="margin:4px 0 0;padding-left:16px;color:var(--text-secondary);font-size:11px;line-height:1.6;">${sData.changelog.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>`;
-        }
-        if (Array.isArray(ver.dials) && ver.dials.length) {
-          html += `<div class="card"><strong style="color:#7DD3FC;">5 大风格旋钮</strong><div style="font-size:11px;color:var(--text-secondary);line-height:1.6;">${ver.dials.map(d => `• ${esc(d)}`).join('<br/>')}</div></div>`;
-        }
-        (sData.aiNotes || []).forEach((n, i) => {
-          html += `<div class="card">
-            <div class="row" style="justify-content:space-between;">
-              <strong>${i+1}. ${esc(n.title)}</strong>
-              <span class="badge ${ver.type === 'diagnosis' ? 'badge-diag' : 'badge-upd'}">${esc(n.severity || n.tag || '要点')}</span>
-            </div>
-            <div style="font-size:11px;color:var(--text-secondary);line-height:1.5;">${esc(n.desc)}</div>
-          </div>`;
-        });
-        body.innerHTML = html || '<div class="card" style="color:var(--text-muted);">该页面暂无 AI 标注记录。</div>';
       } else if (state.inspectorTab === 'feedback') {
         const list = ver.userFeedback || [];
         if (!list.length) {
@@ -1445,13 +1563,17 @@
             if ((!f.viewport || f.viewport === 'desktop') && state.deviceMode !== 'desktop') state.deviceMode = 'desktop';
             if (f.screenId) state.selectedScreenId = f.screenId;
             if (state.viewMode === 'demo' && f.viewMode === 'prototype') {
-              const targetHash = '#' + f.screenId;
+              const targetSm = getScreen(f.screenId);
+              const targetRoute = f.route || targetSm?.route || ('#' + f.screenId);
               if ($('demoFrame').contentWindow) {
-                try { $('demoFrame').contentWindow.location.hash = targetHash; } catch (err) {}
+                try {
+                  if (targetRoute.startsWith('#')) $('demoFrame').contentWindow.location.hash = targetRoute;
+                  else if (targetRoute.startsWith('/')) $('demoFrame').contentWindow.location.href = targetRoute;
+                } catch (err) {}
               }
               state.protoScreenId = f.screenId;
-              state.protoRoute = f.route || (getScreen(f.screenId)?.route || targetHash);
-              state.protoTitle = getScreen(f.screenId)?.name || f.screenId;
+              state.protoRoute = targetRoute;
+              state.protoTitle = targetSm?.name || f.screenId;
             }
             renderAll();
             setTimeout(() => {
@@ -1692,6 +1814,10 @@
         return;
       }
       state.viewMode = b.dataset.view;
+      if (b.dataset.view === 'demo') {
+        state.inspectorTab = 'feedback';
+        state.toolMode = 'pan';
+      }
       renderAll();
       if (isCamView()) setTimeout(() => fitView(false), 30);
     });
@@ -1714,7 +1840,8 @@
     $('toggleAiBtn').onclick = () => { state.showAi = !state.showAi; renderAll(); };
     $('toggleHumanBtn').onclick = () => { state.showHuman = !state.showHuman; renderAll(); };
     $('exitToolBtn').onclick = () => { state.toolMode = 'pan'; renderAll(); };
-    $('reloadBtn').onclick = () => { state.loadedFrames = { specimen: false, demo: false }; loadBoard().then(() => showToast('已刷新本地版本与规范')); };
+    $('reloadBtn').onclick = () => { state.loadedProtoKey = ''; state.loadedFrames = { specimen: false, demo: false }; loadBoard().then(() => showToast('已刷新本地版本与规范')); };
+    $('demoBackTopoBtn').onclick = () => { state.viewMode = 'topology'; renderAll(); setTimeout(() => fitView(false), 30); };
     $('fullscreenBtn').onclick = toggleFullscreen;
     $('dockFullscreenBtn').onclick = toggleFullscreen;
     $('baseVerSel').onchange = e => { state.baseVersionId = e.target.value; renderAll(); };
@@ -1870,6 +1997,7 @@
       if (res.ok) {
         state.currentVersionId = '';
         state.viewMode = 'topology';
+        state.loadedProtoKey = '';
         state.loadedFrames = { specimen: false, demo: false };
         await loadBoard();
         showToast(keepBaseline ? '已清空新版并保留 v0 旧版，可直接重做下一版！' : '已一键清空全部评审产物，可从零重做！');

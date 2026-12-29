@@ -12,6 +12,7 @@ Features:
 
 import argparse
 import base64
+import http.client
 import json
 import mimetypes
 import os
@@ -41,6 +42,70 @@ def load_json_safe(path: Path, default):
         return default
 
 
+def parse_loopback_proxy(url: str):
+    """Allow only loopback http://127.0.0.1:<port> / localhost / [::1] targets."""
+    if not isinstance(url, str):
+        return None
+    raw = url.strip().rstrip("/")
+    if not raw:
+        return None
+    try:
+        parsed = urlparse(raw)
+    except Exception:
+        return None
+    if parsed.scheme != "http":
+        return None
+    host = (parsed.hostname or "").lower()
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        return None
+    if parsed.path not in ("", "/") or parsed.query or parsed.fragment:
+        return None
+    try:
+        port = parsed.port
+    except ValueError:
+        return None
+    if port is None or not (1 <= port <= 65535):
+        return None
+    return ("127.0.0.1", port)
+
+
+def resolve_version_prototype(vdir: Path, manifest: dict, board_dir: Path, ver_id: str):
+    proxy = parse_loopback_proxy(manifest.get("prototypeProxy", ""))
+    if proxy:
+        manifest["prototypeProxyValid"] = True
+        manifest["prototypeUrl"] = f"/live/{ver_id}/"
+        return
+    explicit = str(manifest.get("prototypeUrl", "") or "").strip()
+    if explicit:
+        manifest["prototypeUrl"] = explicit
+        return
+    if (vdir / "preview-demo.html").is_file():
+        manifest["prototypeUrl"] = f"versions/{ver_id}/preview-demo.html"
+        return
+    if manifest.get("type") != "diagnosis" and (board_dir / "preview-demo.html").is_file():
+        manifest["prototypeUrl"] = "preview-demo.html"
+        return
+    manifest["prototypeUrl"] = ""
+
+
+def get_proxy_map(board_dir: Path) -> dict:
+    """Return {version_id: (loopback_host, port)} for versions declaring prototypeProxy."""
+    result = {}
+    versions_root = board_dir / "versions"
+    if not versions_root.is_dir():
+        return result
+    dirs = [p for p in versions_root.iterdir() if p.is_dir()]
+    dirs.sort(key=lambda p: version_sort_key(p.name))
+    for vdir in dirs:
+        manifest = load_json_safe(vdir / "manifest.json", None)
+        if not isinstance(manifest, dict):
+            continue
+        proxy = parse_loopback_proxy(manifest.get("prototypeProxy", ""))
+        if proxy:
+            result[vdir.name] = proxy
+    return result
+
+
 def collect_board_state(board_dir: Path, inline_assets: bool = False):
     config = load_json_safe(
         board_dir / "board-config.json",
@@ -62,6 +127,7 @@ def collect_board_state(board_dir: Path, inline_assets: bool = False):
 
             fb_doc = load_json_safe(vdir / "user-feedback.json", {"items": []})
             manifest["userFeedback"] = fb_doc.get("items", []) if isinstance(fb_doc, dict) else []
+            resolve_version_prototype(vdir, manifest, board_dir, vdir.name)
 
             if inline_assets:
                 for sid, sdata in manifest.get("screens", {}).items():
@@ -80,6 +146,7 @@ def collect_board_state(board_dir: Path, inline_assets: bool = False):
         "specimen": "design-specimen.html" if (board_dir / "design-specimen.html").is_file() else "",
         "demo": "preview-demo.html" if (board_dir / "preview-demo.html").is_file() else "",
         "designMd": (board_dir / "DESIGN.md").read_text(encoding="utf-8") if (board_dir / "DESIGN.md").is_file() else "",
+        "hasAnyProto": any(bool(v.get("prototypeUrl")) for v in versions),
     }
     return {"config": config, "versions": versions, "extras": extras}
 
@@ -183,19 +250,198 @@ def export_static_html(board_dir: Path, out_file: Path):
 
 def make_handler(board_dir: Path):
     board_root = board_dir.resolve()
+    hop_by_hop = {
+        "connection",
+        "keep-alive",
+        "proxy-authenticate",
+        "proxy-authorization",
+        "te",
+        "trailers",
+        "transfer-encoding",
+        "upgrade",
+    }
+    strip_resp_headers = hop_by_hop | {
+        "content-length",
+        "content-encoding",
+        "x-frame-options",
+        "content-security-policy",
+        "content-security-policy-report-only",
+    }
+    strip_req_headers = hop_by_hop | {
+        "host",
+        "content-length",
+        "accept-encoding",
+        "origin",
+    }
 
     class ReviewBoardHandler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
         def log_message(self, fmt, *args):
             sys.stderr.write(f"[review-board] {self.address_string()} - {fmt % args}\n")
 
-        def send_json(self, code: int, obj):
+        def send_json(self, code: int, obj, extra_headers=None):
             body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
             self.send_response(code)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            for k, v in (extra_headers or []):
+                self.send_header(k, v)
             self.end_headers()
-            self.wfile.write(body)
+            if self.command != "HEAD":
+                self.wfile.write(body)
+
+        def send_html(self, code: int, body: bytes, extra_headers=None):
+            self.send_response(code)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            for k, v in (extra_headers or []):
+                self.send_header(k, v)
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(body)
+
+        def _parse_cookies(self):
+            raw = self.headers.get("Cookie", "")
+            cookies = {}
+            for part in raw.split(";"):
+                if "=" in part:
+                    k, v = part.split("=", 1)
+                    cookies[k.strip()] = v.strip()
+            return cookies
+
+        def _resolve_proxy_ver(self, route: str, proxy_map: dict):
+            # 1) Explicit /live/<ver_id> prefix
+            m = re.match(r"^/live/([a-zA-Z0-9._-]+)(/.*)?$", route)
+            if m and m.group(1) in proxy_map:
+                ver_id = m.group(1)
+                rest = m.group(2) or "/"
+                return ver_id, rest, True
+            # 2) Referer /live/<ver_id>/...
+            ref = self.headers.get("Referer", "")
+            if ref:
+                try:
+                    ref_path = urlparse(ref).path
+                except Exception:
+                    ref_path = ""
+                rm = re.match(r"^/live/([a-zA-Z0-9._-]+)(/|$)", ref_path)
+                if rm and rm.group(1) in proxy_map:
+                    return rm.group(1), route, False
+            # 3) Cookie __rb_live_ver
+            cookies = self._parse_cookies()
+            cver = cookies.get("__rb_live_ver", "")
+            if cver in proxy_map:
+                return cver, route, False
+            # 4) Single configured proxy fallback
+            if len(proxy_map) == 1:
+                only = next(iter(proxy_map))
+                return only, route, False
+            return None, route, False
+
+        def _proxy_or_404(self, method: str):
+            parsed = urlparse(self.path)
+            route = parsed.path
+            query = parsed.query
+            proxy_map = get_proxy_map(board_root)
+            if not proxy_map:
+                self.send_json(404, {"error": "Not found"})
+                return
+
+            ver_id, upstream_path, from_live_prefix = self._resolve_proxy_ver(route, proxy_map)
+            if not ver_id:
+                self.send_json(404, {"error": "No matching live prototype proxy for route"})
+                return
+
+            # Redirect /live/<id> -> /live/<id>/ so relative URLs and SPA hash stay neatly namespaced
+            if from_live_prefix and route == f"/live/{ver_id}":
+                loc = f"/live/{ver_id}/" + (f"?{query}" if query else "")
+                body = b""
+                self.send_response(302)
+                self.send_header("Location", loc)
+                self.send_header("Set-Cookie", f"__rb_live_ver={ver_id}; Path=/; SameSite=Lax")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+
+            upstream_host, upstream_port = proxy_map[ver_id]
+            target_path = upstream_path + (f"?{query}" if query else "")
+
+            content_len = int(self.headers.get("Content-Length", "0") or "0")
+            req_body = self.rfile.read(content_len) if content_len > 0 else None
+
+            fwd_headers = {}
+            for k, v in self.headers.items():
+                kl = k.lower()
+                if kl in strip_req_headers:
+                    continue
+                fwd_headers[k] = v
+            fwd_headers["Host"] = f"{upstream_host}:{upstream_port}"
+            fwd_headers["Accept-Encoding"] = "identity"
+            fwd_headers["Origin"] = f"http://{upstream_host}:{upstream_port}"
+            if req_body is not None:
+                fwd_headers["Content-Length"] = str(len(req_body))
+
+            conn = None
+            try:
+                conn = http.client.HTTPConnection(upstream_host, upstream_port, timeout=120)
+                conn.request(method, target_path, body=req_body, headers=fwd_headers)
+                resp = conn.getresponse()
+                resp_body = resp.read()
+                self.send_response(resp.status, resp.reason)
+                extra_cookie = from_live_prefix
+                for k, v in resp.getheaders():
+                    kl = k.lower()
+                    if kl in strip_resp_headers:
+                        continue
+                    if kl == "location" and v.startswith(f"http://{upstream_host}:{upstream_port}"):
+                        v = v[len(f"http://{upstream_host}:{upstream_port}"):] or "/"
+                    self.send_header(k, v)
+                self.send_header("Content-Length", str(len(resp_body)))
+                if extra_cookie:
+                    self.send_header("Set-Cookie", f"__rb_live_ver={ver_id}; Path=/; SameSite=Lax")
+                self.end_headers()
+                if method != "HEAD" and resp_body:
+                    self.wfile.write(resp_body)
+            except Exception as exc:
+                detail = f"Live prototype upstream http://{upstream_host}:{upstream_port} unreachable: {exc}"
+                if from_live_prefix or "text/html" in (self.headers.get("Accept") or ""):
+                    html = (
+                        "<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'>"
+                        "<style>body{margin:0;min-height:100vh;display:grid;place-items:center;"
+                        "background:#0F1218;color:#E5E7EB;font:14px/1.6 system-ui,sans-serif}"
+                        "main{max-width:520px;padding:28px;border:1px solid #263041;border-radius:12px;"
+                        "background:#161B22}h1{font-size:17px;margin:0 0 8px}code{color:#FCD34D}"
+                        "p{margin:6px 0;color:#9CA3AF}</style></head><body><main>"
+                        f"<h1>实时原型代理未连通（版本 {ver_id}）</h1>"
+                        f"<p>无法连接本机开发服务 <code>http://{upstream_host}:{upstream_port}</code>。请确认前端开发服务已启动后刷新画板。</p>"
+                        f"<p style='font-size:12px'>{detail}</p></main></body></html>"
+                    ).encode("utf-8")
+                    self.send_html(502, html)
+                else:
+                    self.send_json(502, {"error": detail, "version": ver_id})
+            finally:
+                if conn is not None:
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
+
+        def do_HEAD(self):
+            self._proxy_or_404("HEAD")
+
+        def do_OPTIONS(self):
+            self._proxy_or_404("OPTIONS")
+
+        def do_PUT(self):
+            self._proxy_or_404("PUT")
+
+        def do_PATCH(self):
+            self._proxy_or_404("PATCH")
+
+        def do_DELETE(self):
+            self._proxy_or_404("DELETE")
 
         def do_GET(self):
             parsed = urlparse(self.path)
@@ -205,13 +451,7 @@ def make_handler(board_dir: Path):
                 if not ASSET_HTML.exists():
                     self.send_json(500, {"error": f"Template missing: {ASSET_HTML}"})
                     return
-                body = ASSET_HTML.read_bytes()
-                self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Content-Length", str(len(body)))
-                self.send_header("Cache-Control", "no-store")
-                self.end_headers()
-                self.wfile.write(body)
+                self.send_html(200, ASSET_HTML.read_bytes())
                 return
 
             if route == "/api/board":
@@ -235,12 +475,12 @@ def make_handler(board_dir: Path):
                 self.wfile.write(body)
                 return
 
-            self.send_json(404, {"error": "Not found"})
+            self._proxy_or_404("GET")
 
         def do_POST(self):
             parsed = urlparse(self.path)
             if parsed.path not in ("/api/feedback", "/api/delete-version", "/api/reset-board"):
-                self.send_json(404, {"error": "Not found"})
+                self._proxy_or_404("POST")
                 return
 
             try:
@@ -338,6 +578,9 @@ def main():
     url = f"http://127.0.0.1:{server.server_port}"
     print(f"Visual Review Canvas running at: {url}")
     print(f"Serving board directory: {board_dir.resolve()}")
+    proxies = get_proxy_map(board_dir)
+    for ver_id, (phost, pport) in proxies.items():
+        print(f"[proxy] {ver_id} -> http://{phost}:{pport}/ (same-origin /live/{ver_id}/)")
     print("Press Ctrl+C to stop.")
     try:
         server.serve_forever()
