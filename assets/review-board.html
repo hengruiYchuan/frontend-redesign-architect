@@ -457,6 +457,7 @@
       const ver = getVer();
       if (!ver) return;
 
+      // Top version tabs
       $('versionTabs').innerHTML = state.versions.map(v => {
         const active = v.id === state.currentVersionId;
         const cnt = (v.userFeedback || []).length;
@@ -749,6 +750,7 @@
       }
     }
 
+    // Bind global UI events
     document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { state.viewMode = b.dataset.view; renderAll(); });
     document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => { state.toolMode = b.dataset.tool; renderAll(); });
     document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { state.inspectorTab = b.dataset.tab; renderInspector(getVer()); });
@@ -785,6 +787,7 @@
       showToast('已复制按页锁定迭代指令，可直接粘贴给本地 AI');
     };
 
+    // Pan & Zoom
     let panning = false, px = 0, py = 0;
     $('topoViewport').onmousedown = e => {
       if (state.toolMode !== 'pan' || e.target.closest('button')) return;
@@ -803,6 +806,7 @@
       $('zoomLabel').textContent = Math.round(state.zoom * 100) + '%';
     }, { passive: false });
 
+    // Curtain Drag
     let dragC = false;
     $('curtainDivider').onmousedown = e => { e.preventDefault(); dragC = true; };
     window.addEventListener('mousemove', e => {
@@ -814,6 +818,7 @@
     });
     window.addEventListener('mouseup', () => dragC = false);
 
+    // Shortcuts
     window.addEventListener('keydown', e => {
       if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
       const k = e.key.toLowerCase();
