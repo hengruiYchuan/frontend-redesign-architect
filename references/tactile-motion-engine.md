@@ -1,15 +1,12 @@
-# Tactile Motion Engine & Optical Physics Craft (v3 · Rendering & Micro-Interaction Engineering)
+# Tactile Motion Engine & Gate 2.5 Signature Craft Loop (v2 · Optical & Physics Grade)
 
-This module encodes **9.5–10/10 optical rendering craft, analytical spring physics, and anti-cheapness micro-interaction engineering** so selected signature spots feel like gallery-grade physical objects rather than 3/10 "programmer art".
-
-> **Medium-Serves-Project Rule (严禁为了 3D 而 3D)**: High-precision **2D physical materials** (layered frosted glass, stitched leather, creased paper), **precision state-machine micro-interactions**, **discrete particle/optical typography**, **data art**, and **appropriate WebGL/3D** hold equal creative status. Never force crude generic 3D primitives where 2D tactile craft or optical typography serves the project better.
-> For the beginner-facing **5–10 pick 2–3 visual menu**, **multi-round self-negation**, **per-scene visual sign-off**, and **0–10 score-driven jump protocol**, follow `references/director-craft-loop.md`.
+This module encodes **9.5/10 optical shader craft, analytical spring physics, and zero-learning-cost Gate 2.5 workflows** so non-designers get gallery-grade results instead of 3/10 "programmer art".
 
 ---
 
 ## 1. The 90/10 Allocation Law & Single-Piece Focus
 
-- **90% Quiet Base + 2–3 Signature Focal Points**: Keep 90% of the site calm, legible, and fast (`0ms–160ms`). Concentrate high-craft material/motion/shader engineering strictly on the **2–3 user-selected signature moments**.
+- **90% Quiet Base + 2–3 Signature Focal Points**: Keep 90% of the site calm, legible, and fast (`0ms–160ms`). Concentrate GPU/Canvas/WebGL craft strictly on **2–3 signature moments** (e.g., Login Hero Theater + 1 key interactive control).
 - **NEVER cram 5–6 complex effects into one monolithic pass**: Isolate each signature artifact into its own dedicated craft pass so 100% of engineering depth goes into lighting, optical falloff, and physics.
 
 ---
@@ -46,21 +43,23 @@ Naive `createRadialGradient()`, flat `arc()` dots, and per-frame `ctx.shadowBlur
 
 | Trigger Condition | Required Renderer | Guardrail |
 | :--- | :--- | :--- |
-| `< 5,000` particles, 2D typography/pixel sampling, layered physical paper/leather/glass UI, simple card stacks | **CSS/SVG + Canvas2D** (`dpr <= 2`, `willReadFrequently: true` on readback offscreen canvas) | Zero per-frame `shadowBlur`; pre-bake glow sprites; pause `rAF` when offscreen |
-| `> 5,000` particles, **gravitational lensing**, **frosted glass refraction/dispersion**, **curved paper/3D peel**, **FBM fluid/mesh shaders** | **WebGL2 (`#version 300 es`)** or **OGL (`~15 KB`)** / **Paper Shaders** | Share a single WebGL context when rendering multiple cards (browsers cap at ~16 contexts); cap `dpr <= 2`; provide graceful 2D/static fallback & `prefers-reduced-motion` |
+| `< 5,000` particles, 2D typography/pixel sampling, simple card stacks | **Canvas2D** (`dpr <= 2`, `willReadFrequently: true` on readback offscreen canvas) | Zero per-frame `shadowBlur`; pre-bake glow sprites; pause `rAF` when offscreen |
+| `> 5,000` particles, **black-hole gravitational lensing**, **frosted glass refraction/dispersion**, **curved paper/3D peel**, **FBM fluid/mesh shaders** | **WebGL2 (`#version 300 es`)** or **OGL (`~15 KB`)** / **Paper Shaders** | Share a single WebGL context when rendering multiple cards (browsers cap at ~16 contexts); cap `dpr <= 2`; provide graceful 2D/static fallback & `prefers-reduced-motion` |
 
 ---
 
 ## 4. Anti-Cheapness Micro-Interaction Laws (Emil Kowalski / Jakub Krehel Standard)
 
 1. **4-State Interruptible Contract**: Every core control implements `Trigger (<16ms)` → `Physical Transition` → `Settle/Confirm` → `Mid-Flight Interrupt & Smooth Reversal` (use CSS `transition` or spring JS state, NEVER `@keyframes` for reversible states).
-2. **No `scale(0)` & No `ease-in` Enters**: Start popovers/menus at `scale(0.93–0.97)` anchored to trigger `transform-origin`; use custom `ease-out` (`cubic-bezier(0.23, 1, 0.32, 1)` or `cubic-bezier(0.32, 0.72, 0, 1)`); keep standard UI `<= 200ms` (max `< 300ms` for large sheets); make exits ~20% faster with `2–4px` blur crossfade.
+2. **No `scale(0)` & No `ease-in` Enters**: Start popovers/menus at `scale(0.93–0.97)` anchored to trigger `transform-origin`; use custom `ease-out` (`cubic-bezier(0.23, 1, 0.32, 1)` or `cubic-bezier(0.32, 0.72, 0, 1)`); keep standard UI `< 300ms`; make exits ~20% faster with `2–4px` blur crossfade.
 3. **Zero Animation on High-Frequency / Keyboard Actions**: Command palettes, arrow-key navigation, and chained adjacent tooltips (`data-instant`) use `0ms` enter duration.
 4. **Tactile Press & Optional Zero-Asset Web Audio**: Apply `:active { transform: scale(0.97) }`; optionally synthesize `40ms` highpass noise clicks or sine ticks via lazy `AudioContext` (ramps floor at `0.0001`, never `0`, opt-in toggle, muted under `prefers-reduced-motion`).
 5. **Avoid "AI Slop" UI Kits**: Prefer unstyled/token-inheriting `motion`, `Motion Primitives`, `Cult UI`, `OGL`, or `Paper Shaders` over heavy dark-spotlight template kits like Aceternity UI.
 
 ---
 
-## 5. Workflow Handoff
+## 5. Gate 2.5 — Zero-Jargon Signature Craft Loop & Mid-Motion Visual Audit
 
-Execute spot selection, multi-round self-negation, per-scene/mid-motion frame sign-off (`0% / 25% / 50% / 75% / 100%`), and `0–10` score-driven iteration strictly per **`references/director-craft-loop.md`**.
+1. **Visual Menu Spot Selection (No Text-Only Pitch)**: Show 6–8 clickable live mini-previews so beginners pick 2–3 spots by intuition, never by reading abstract text.
+2. **Isolated Single-Piece Craft Sandbox**: Extract 1 artifact at a time into a dedicated sandbox with **A/B Coaxial Sync**, numbered callouts (`① ② ③`), plain-language **Guided Sensory Chips** (`更利落 / 刚好 / 更优雅`, `更克制 / 刚好 / 更炸裂`, `硬朗机械 / 柔和弹性`), and live **Intuition Sliders** that compile straight into physics/shader uniforms.
+3. **Mid-Motion Frame Audit (Never Trust Frame 0 Alone)**: Capture and visually inspect **25% / 50% / 75% mid-motion frames** (via Playwright Screencast or scrub-slider rendering) before delivering to the user. Iterate Copy-on-Write snapshots (`v1 → v2 → vN`) until human Lock-In, then embed verbatim into the 90%-restrained production page.

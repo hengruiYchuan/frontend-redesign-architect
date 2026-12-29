@@ -16,7 +16,6 @@ import json
 import mimetypes
 import os
 import re
-import shutil
 import sys
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -65,23 +64,17 @@ def collect_board_state(board_dir: Path, inline_assets: bool = False):
 
             if inline_assets:
                 for sid, sdata in manifest.get("screens", {}).items():
-                    for key in ("src", "mobileSrc"):
-                        rel_src = sdata.get(key, "")
-                        if rel_src and not rel_src.startswith(("http://", "https://", "data:")):
-                            fpath = (board_dir / rel_src).resolve()
-                            if fpath.exists() and fpath.is_file() and fpath.is_relative_to(board_dir.resolve()):
-                                mime = mimetypes.guess_type(str(fpath))[0] or "image/png"
-                                if mime.startswith("image/"):
-                                    b64 = base64.b64encode(fpath.read_bytes()).decode("ascii")
-                                    sdata[key] = f"data:{mime};base64,{b64}"
+                    rel_src = sdata.get("src", "")
+                    if rel_src and not rel_src.startswith(("http://", "https://", "data:")):
+                        fpath = (board_dir / rel_src).resolve()
+                        if fpath.exists() and fpath.is_file() and fpath.is_relative_to(board_dir.resolve()):
+                            mime = mimetypes.guess_type(str(fpath))[0] or "image/png"
+                            if mime.startswith("image/"):
+                                b64 = base64.b64encode(fpath.read_bytes()).decode("ascii")
+                                sdata["src"] = f"data:{mime};base64,{b64}"
             versions.append(manifest)
 
-    extras = {
-        "specimen": "design-specimen.html" if (board_dir / "design-specimen.html").is_file() else "",
-        "demo": "preview-demo.html" if (board_dir / "preview-demo.html").is_file() else "",
-        "designMd": (board_dir / "DESIGN.md").read_text(encoding="utf-8") if (board_dir / "DESIGN.md").is_file() else "",
-    }
-    return {"config": config, "versions": versions, "extras": extras}
+    return {"config": config, "versions": versions}
 
 
 def init_board_dir(board_dir: Path):
@@ -111,62 +104,6 @@ def init_board_dir(board_dir: Path):
                     f.write("\n")
                 f.write(f"\n# Frontend Redesign Review Board (local only)\n{entry}\n")
     print(f"[OK] Initialized review board directory: {board_dir}")
-
-
-
-
-def delete_version_dir(board_dir: Path, ver_id: str) -> bool:
-    if not re.match(r"^[a-zA-Z0-9._-]+$", ver_id):
-        return False
-    board_root = board_dir.resolve()
-    vdir = (board_root / "versions" / ver_id).resolve()
-    if not vdir.is_relative_to(board_root / "versions") or not vdir.is_dir():
-        return False
-    shutil.rmtree(vdir)
-    return True
-
-
-def reset_board_dir(board_dir: Path, keep_v0: bool = False, purge_root: bool = False):
-    board_root = board_dir.resolve()
-    if not board_root.exists():
-        return {"removed": [], "kept": []}
-    if purge_root:
-        shutil.rmtree(board_root)
-        return {"removed": [board_root.name], "kept": []}
-
-    removed, kept = [], []
-    versions_root = board_root / "versions"
-    if versions_root.is_dir():
-        for child in sorted(versions_root.iterdir()):
-            if keep_v0 and child.name.lower() == "v0":
-                kept.append("versions/v0")
-                continue
-            if child.is_dir():
-                shutil.rmtree(child)
-            else:
-                child.unlink(missing_ok=True)
-            removed.append(f"versions/{child.name}")
-
-    for fname in ("DESIGN.md", "design-specimen.html", "preview-demo.html", "review-snapshot.html"):
-        fpath = board_root / fname
-        if fpath.is_file():
-            fpath.unlink()
-            removed.append(fname)
-
-    if not keep_v0:
-        cfg = board_root / "board-config.json"
-        if cfg.is_file():
-            cfg.unlink()
-            removed.append("board-config.json")
-        assets_dir = board_root / "assets"
-        if assets_dir.is_dir():
-            shutil.rmtree(assets_dir)
-            removed.append("assets/")
-    else:
-        if (board_root / "board-config.json").is_file():
-            kept.append("board-config.json")
-
-    return {"removed": removed, "kept": kept}
 
 
 def export_static_html(board_dir: Path, out_file: Path):
@@ -239,30 +176,16 @@ def make_handler(board_dir: Path):
 
         def do_POST(self):
             parsed = urlparse(self.path)
-            if parsed.path not in ("/api/feedback", "/api/delete-version", "/api/reset-board"):
+            if parsed.path != "/api/feedback":
                 self.send_json(404, {"error": "Not found"})
                 return
 
             try:
                 length = int(self.headers.get("Content-Length", "0"))
-                raw = self.rfile.read(length).decode("utf-8") if length > 0 else "{}"
-                payload = json.loads(raw) if raw.strip() else {}
+                raw = self.rfile.read(length).decode("utf-8")
+                payload = json.loads(raw)
             except Exception as exc:
                 self.send_json(400, {"error": f"Invalid JSON: {exc}"})
-                return
-
-            if parsed.path == "/api/delete-version":
-                ver_id = str(payload.get("version", "")).strip()
-                if not delete_version_dir(board_root, ver_id):
-                    self.send_json(404, {"error": f"Version not found or invalid: {ver_id}"})
-                    return
-                self.send_json(200, {"status": "deleted", "version": ver_id})
-                return
-
-            if parsed.path == "/api/reset-board":
-                keep_v0 = bool(payload.get("keepBaseline", False))
-                res = reset_board_dir(board_root, keep_v0=keep_v0, purge_root=False)
-                self.send_json(200, {"status": "reset", "keepBaseline": keep_v0, **res})
                 return
 
             ver_id = str(payload.get("version", "")).strip()
@@ -305,22 +228,9 @@ def main():
     parser.add_argument("--port", type=int, default=4872, help="Local port to bind on 127.0.0.1")
     parser.add_argument("--init", action="store_true", help="Initialize starter .redesign-board/ structure & .gitignore")
     parser.add_argument("--export-static", default="", help="Export standalone single-file HTML snapshot and exit")
-    parser.add_argument("--reset", action="store_true", help="Clear generated versions/prototypes/specs inside .redesign-board/ to redo cleanly")
-    parser.add_argument("--keep-v0", action="store_true", help="Used with --reset to keep v0 baseline and board-config.json")
-    parser.add_argument("--purge", action="store_true", help="Delete the entire .redesign-board/ directory completely")
     args = parser.parse_args()
 
     board_dir = Path(args.dir)
-    if args.purge:
-        res = reset_board_dir(board_dir, purge_root=True)
-        print(f"[OK] Purged review board directory: {board_dir} ({res})")
-        return
-
-    if args.reset:
-        res = reset_board_dir(board_dir, keep_v0=args.keep_v0, purge_root=False)
-        print(f"[OK] Reset review board: removed={res['removed']}, kept={res['kept']}")
-        return
-
     if args.init:
         init_board_dir(board_dir)
         if not args.export_static:

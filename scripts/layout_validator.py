@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
-Playwright Real-Render Geometric Layout Validator for frontend-redesign-architect.
-Runs 8 real-DOM pixel-level checks on a local HTML file or URL before Gate 2 review.
+Playwright Real-Render Geometric & Mobile H5 Layout Validator for frontend-redesign-architect.
+Runs Fail-Closed Desktop (1440x900) + Dual-Mobile H5 (390x844 & 375x667) DOM/CSS checks before Gate 2 review.
 
 Usage:
   python3 scripts/layout_validator.py path/to/demo.html
-  python3 scripts/layout_validator.py http://localhost:5173 --mobile
+  python3 scripts/layout_validator.py path/to/demo.html --mobile
+  python3 scripts/layout_validator.py http://localhost:5173 --mobile-only
 """
 import argparse
 import json
@@ -15,57 +16,132 @@ from pathlib import Path
 
 
 VALIDATOR_JS = r"""
-() => {
+(opts) => {
+  const isMobile = Boolean(opts && opts.isMobile);
+  const allowQaControls = Boolean(opts && opts.allowQaControls);
   const issues = [];
   const vw = window.innerWidth;
   const vh = window.innerHeight;
 
-  // R1: Horizontal Overflow
-  const docSw = document.documentElement.scrollWidth;
-  if (docSw > vw + 2) {
-    issues.push({
-      rule: "R1_HORIZONTAL_OVERFLOW",
-      severity: "ERROR",
-      detail: `scrollWidth (${docSw}px) exceeds viewport (${vw}px) by ${docSw - vw}px`,
-      fix: "Add min-w-0 on flex/grid children, check fixed-width elements, or apply overflow-x-hidden safely."
-    });
-  }
-
   const isVisible = (el) => {
+    if (!el || el.nodeType !== 1) return false;
     const s = getComputedStyle(el);
     if (s.display === "none" || s.visibility === "hidden" || parseFloat(s.opacity) === 0) return false;
     const r = el.getBoundingClientRect();
     return r.width > 0.5 && r.height > 0.5;
   };
 
-  // R2: Clipped Text / Overflow inside Cards & Controls
-  const clipTargets = document.querySelectorAll("article, section, .card, button, a, h1, h2, h3, p, td, th");
+  const shortLabel = (el) => {
+    const tag = el.tagName.toLowerCase();
+    const id = el.id ? `#${el.id}` : "";
+    const cls = typeof el.className === "string" && el.className.trim()
+      ? "." + el.className.trim().split(/\s+/).slice(0, 2).join(".")
+      : "";
+    const txt = (el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 26);
+    return `<${tag}${id}${cls}>${txt ? ` "${txt}"` : ""}`;
+  };
+
+  const hasIntentionalHScrollAncestor = (el) => {
+    let cur = el.parentElement;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      const s = getComputedStyle(cur);
+      if ((s.overflowX === "auto" || s.overflowX === "scroll") && cur.scrollWidth > cur.clientWidth + 2) {
+        return true;
+      }
+      cur = cur.parentElement;
+    }
+    return false;
+  };
+
+  // =========================================================================
+  // UNIVERSAL RULES (Desktop + Mobile)
+  // =========================================================================
+
+  // R1: Horizontal Overflow (+ Masked overflow-x: hidden detection)
+  const docSw = document.documentElement.scrollWidth;
+  if (docSw > vw + 2) {
+    issues.push({
+      rule: "R1_HORIZONTAL_OVERFLOW",
+      severity: "ERROR",
+      detail: `scrollWidth (${docSw}px) exceeds viewport (${vw}px) by ${docSw - vw}px`,
+      fix: "Add min-width: 0 on flex/grid children, fix fixed-width elements, or use responsive wrapping instead of hiding overflow."
+    });
+  } else {
+    const htmlOx = getComputedStyle(document.documentElement).overflowX;
+    const bodyOx = document.body ? getComputedStyle(document.body).overflowX : "visible";
+    if (htmlOx === "hidden" || bodyOx === "hidden") {
+      let maskedCount = 0;
+      for (const el of document.querySelectorAll("main *, section *, header *, nav *, article *, .card *")) {
+        if (!isVisible(el) || hasIntentionalHScrollAncestor(el)) continue;
+        const r = el.getBoundingClientRect();
+        if (r.right > vw + 4 && r.width < vw * 1.8) {
+          if (maskedCount < 3) {
+            issues.push({
+              rule: "R1_MASKED_HORIZONTAL_OVERFLOW",
+              severity: isMobile ? "ERROR" : "WARNING",
+              detail: `${shortLabel(el)} extends to ${Math.round(r.right)}px (>${vw}px) while body/html masks overflow-x: hidden`,
+              fix: "Fix the offending child width/min-width: 0 instead of masking overflow with overflow-x: hidden on html/body."
+            });
+          }
+          maskedCount++;
+        }
+      }
+    }
+  }
+
+  // R2: Clipped Text / Button Overflow & Unexpected Multi-Line Wrap
+  const clipTargets = document.querySelectorAll("article, section, .card, button, a, h1, h2, h3, p, td, th, [role='tab']");
   let clipCount = 0;
   for (const el of clipTargets) {
     if (!isVisible(el)) continue;
     const s = getComputedStyle(el);
-    if (s.overflowX === "hidden" && el.scrollWidth > el.clientWidth + 6 && el.textContent.trim().length > 0) {
+    const txt = (el.textContent || "").replace(/\s+/g, " ").trim();
+    if (!txt) continue;
+    const isControl = el.matches("button, a, [role='button'], [role='tab']");
+    if (el.scrollWidth > el.clientWidth + 4 && (s.overflowX === "hidden" || s.overflowX === "clip" || isControl)) {
       if (clipCount < 5) {
         issues.push({
-          rule: "R2_CARD_TEXT_CLIP",
-          severity: "WARNING",
-          detail: `<${el.tagName.toLowerCase()}> "${el.textContent.trim().slice(0, 28)}" clipped horizontally (+${el.scrollWidth - el.clientWidth}px)`,
-          fix: "Increase container width, allow wrapping, or tighten label copy."
+          rule: "R2_TEXT_CLIP_OR_BUTTON_OVERFLOW",
+          severity: isControl ? "ERROR" : "WARNING",
+          detail: `${shortLabel(el)} overflows horizontally (+${Math.round(el.scrollWidth - el.clientWidth)}px)`,
+          fix: "Increase control width, shorten label copy, or add white-space: nowrap with proper flex sizing."
         });
       }
       clipCount++;
+    } else if (isControl && txt.length <= 16) {
+      const r = el.getBoundingClientRect();
+      const lh = parseFloat(s.lineHeight) || parseFloat(s.fontSize) * 1.35 || 18;
+      // Short single-intent buttons/tabs wrapping into 2+ tall lines inside compact bars
+      if (r.height > lh * 2.15 && r.height < 110 && el.children.length <= 2) {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const rects = Array.from(range.getClientRects()).filter((cr) => cr.width > 1 && cr.height > 1);
+        const distinctLines = new Set(rects.map((cr) => Math.round(cr.top / 6))).size;
+        if (distinctLines >= 2 && !el.closest(".pipeline-strip, .pipeline-card, .ready-list, .asset-card")) {
+          if (clipCount < 5) {
+            issues.push({
+              rule: "R2_BUTTON_UNEXPECTED_WRAP",
+              severity: "WARNING",
+              detail: `Short control ${shortLabel(el)} wrapped onto ${distinctLines} lines (${Math.round(r.width)}x${Math.round(r.height)}px)`,
+              fix: "Tighten copy or widen container / add flex-shrink: 0 + white-space: nowrap."
+            });
+          }
+          clipCount++;
+        }
+      }
     }
   }
 
   // R3: Interactive Sibling Collision
-  const buttons = Array.from(document.querySelectorAll("button, a[href], [role='button']")).filter(isVisible);
+  const interactiveSel = "button, a[href], [role='button'], [role='tab'], input:not([type='hidden']), select, textarea";
+  const controls = Array.from(document.querySelectorAll(interactiveSel)).filter(isVisible);
   let colCount = 0;
-  for (let i = 0; i < buttons.length; i++) {
-    const r1 = buttons[i].getBoundingClientRect();
+  for (let i = 0; i < controls.length; i++) {
+    const r1 = controls[i].getBoundingClientRect();
     if (r1.top > vh * 1.5) continue;
-    for (let j = i + 1; j < buttons.length; j++) {
-      if (buttons[i].contains(buttons[j]) || buttons[j].contains(buttons[i])) continue;
-      const r2 = buttons[j].getBoundingClientRect();
+    for (let j = i + 1; j < controls.length; j++) {
+      if (controls[i].contains(controls[j]) || controls[j].contains(controls[i])) continue;
+      const r2 = controls[j].getBoundingClientRect();
       const ox = Math.min(r1.right, r2.right) - Math.max(r1.left, r2.left);
       const oy = Math.min(r1.bottom, r2.bottom) - Math.max(r1.top, r2.top);
       if (ox > 4 && oy > 4) {
@@ -73,8 +149,8 @@ VALIDATOR_JS = r"""
           issues.push({
             rule: "R3_ELEMENT_COLLISION",
             severity: "ERROR",
-            detail: `Interactive overlap (${Math.round(ox)}x${Math.round(oy)}px) between "${buttons[i].textContent.trim().slice(0,16)}" and "${buttons[j].textContent.trim().slice(0,16)}"`,
-            fix: "Increase flex/grid gap or allow flex-wrap on toolbar/controls."
+            detail: `Interactive overlap (${Math.round(ox)}x${Math.round(oy)}px) between ${shortLabel(controls[i])} and ${shortLabel(controls[j])}`,
+            fix: "Increase flex/grid gap or refactor overlapping chrome."
           });
         }
         colCount++;
@@ -83,7 +159,7 @@ VALIDATOR_JS = r"""
   }
 
   // R4: Minimum Readable Font Size
-  const minFont = vw < 600 ? 11 : 10;
+  const minFont = isMobile ? 11 : 10;
   let smallFontCount = 0;
   for (const el of document.querySelectorAll("p, span, li, td, label, button, a")) {
     if (!isVisible(el) || !el.textContent.trim()) continue;
@@ -93,8 +169,8 @@ VALIDATOR_JS = r"""
         issues.push({
           rule: "R4_MIN_READABLE_FONT",
           severity: "WARNING",
-          detail: `Tiny font ${fs.toFixed(1)}px on "${el.textContent.trim().slice(0, 24)}" (floor: ${minFont}px)`,
-          fix: `Raise font-size to at least ${minFont}px (12px+ for body copy).`
+          detail: `Tiny font ${fs.toFixed(1)}px on ${shortLabel(el)} (floor: ${minFont}px)`,
+          fix: `Raise font-size to at least ${minFont}px (12px+ for meta, 14px+ for body copy).`
         });
       }
       smallFontCount++;
@@ -146,12 +222,333 @@ VALIDATOR_JS = r"""
     }
   }
 
-  return { viewport: `${vw}x${vh}`, bands, issues };
+  // R9: Broken Glyphs / Replacement Chars / '?' Icon Fallbacks
+  let glyphCount = 0;
+  const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT);
+  let node;
+  while ((node = walker.nextNode())) {
+    const raw = (node.nodeValue || "").trim();
+    if (!raw) continue;
+    const parent = node.parentElement;
+    if (!parent || !isVisible(parent)) continue;
+    const hasReplacement = /\uFFFD/.test(raw);
+    const isBrokenIconQuestion =
+      (raw === "?" || raw === "？") &&
+      (parent.matches("[class*='icon'], [class*='ico'], button, [role='tab'], .badge, .tag") ||
+        (parent.parentElement && parent.parentElement.matches("button, [role='tab']")));
+    if (hasReplacement || isBrokenIconQuestion) {
+      if (glyphCount < 5) {
+        issues.push({
+          rule: "R9_BROKEN_GLYPH_OR_ICON",
+          severity: "ERROR",
+          detail: `Broken glyph "${raw.slice(0, 20)}" inside ${shortLabel(parent)}`,
+          fix: "Replace broken Unicode/encoding fallback with an inline <svg> icon or valid UTF-8 text."
+        });
+      }
+      glyphCount++;
+    }
+  }
+
+  // R10: Leaked QA / Review / Dev State-Switchers inside Product UI
+  if (!allowQaControls) {
+    const qaSelectors = [
+      "[data-set-state]",
+      "[data-switch-role]",
+      "[data-enter-role]",
+      "[data-dev-only]",
+      ".state-pill-group",
+      ".role-switcher",
+      ".role-quick-row"
+    ];
+    let qaCount = 0;
+    for (const el of document.querySelectorAll(qaSelectors.join(","))) {
+      if (!isVisible(el)) continue;
+      if (qaCount < 4) {
+        issues.push({
+          rule: "R10_LEAKED_QA_CONTROLS",
+          severity: "ERROR",
+          detail: `QA/review state or role switcher leaked into product UI: ${shortLabel(el)}`,
+          fix: "Remove QA state pills / role quick-switchers from product navbars & login cards; drive test states via URL query params or external review board."
+        });
+      }
+      qaCount++;
+    }
+    for (const btn of controls) {
+      const txt = (btn.textContent || "").replace(/\s+/g, " ").trim();
+      if (/^(评审视图|空态|1,?000\+|Mock|Debug)/i.test(txt)) {
+        if (qaCount < 4) {
+          issues.push({
+            rule: "R10_LEAKED_QA_CONTROLS",
+            severity: "ERROR",
+            detail: `QA/demo control label "${txt}" visible in product UI: ${shortLabel(btn)}`,
+            fix: "Keep product UI 100% pure; move review/state triggers out of product chrome."
+          });
+        }
+        qaCount++;
+      }
+    }
+  }
+
+  // =========================================================================
+  // MOBILE H5 HARD GATE SUITE (390x844 & 375x667)
+  // =========================================================================
+  if (isMobile) {
+    // H5-02: Bottom Tab Bar Count (3-5 hard cap), Double Bottom Bar Collision & Safe-Area
+    const fixedBottomBars = [];
+    for (const el of document.querySelectorAll("nav, footer, header, div, aside")) {
+      if (!isVisible(el)) continue;
+      const s = getComputedStyle(el);
+      if (s.position !== "fixed" && s.position !== "sticky") continue;
+      const r = el.getBoundingClientRect();
+      if (r.width >= vw * 0.65 && r.height >= 36 && r.height <= 110 && r.bottom >= vh - 36 && r.top >= vh - 150) {
+        const alreadyContained = fixedBottomBars.some((b) => b.contains(el) || el.contains(b));
+        if (!alreadyContained) fixedBottomBars.push(el);
+      }
+    }
+    if (fixedBottomBars.length >= 2) {
+      issues.push({
+        rule: "H5_02_DOUBLE_BOTTOM_BAR",
+        severity: "ERROR",
+        detail: `${fixedBottomBars.length} stacked fixed/sticky bottom bars detected within bottom 150px`,
+        fix: "Enforce single bottom bar per view: hide global TabBar on secondary/form views that mount a sticky action footer."
+      });
+    }
+    for (const bar of fixedBottomBars) {
+      const tabItems = Array.from(bar.querySelectorAll("a, button, [role='tab'], [role='button'], .dock-btn")).filter(isVisible);
+      const isNavLike = bar.tagName.toLowerCase() === "nav" || bar.getAttribute("role") === "tablist" || tabItems.length >= 3;
+      if (isNavLike && tabItems.length > 5) {
+        issues.push({
+          rule: "H5_02_TABBAR_OVERFLOW",
+          severity: "ERROR",
+          detail: `Bottom tab bar ${shortLabel(bar)} has ${tabItems.length} items (Apple HIG / M3 / WeChat hard cap: 3-5)`,
+          fix: "Consolidate to 3-5 top-level destinations; move secondary entries into Profile/Me or sub-pages instead of adding a 6th tab."
+        });
+      }
+    }
+    const vpMeta = document.querySelector('meta[name="viewport"]');
+    if (!vpMeta || !/viewport-fit\s*=\s*cover/i.test(vpMeta.getAttribute("content") || "")) {
+      issues.push({
+        rule: "H5_02_VIEWPORT_FIT_COVER",
+        severity: "WARNING",
+        detail: `<meta name="viewport"> missing viewport-fit=cover (env(safe-area-inset-*) resolves to 0px on iOS)`,
+        fix: 'Add viewport-fit=cover to <meta name="viewport"> and apply env(safe-area-inset-bottom) on bottom chrome.'
+      });
+    }
+
+    // H5-03: Touch Target Minimum (24px AA ERROR, 44px HIG WARNING) & Spacing (<8px WARNING)
+    let aaFailCount = 0;
+    let higWarnCount = 0;
+    for (const el of controls) {
+      if (el.matches("a") && el.closest("p, li")) continue; // inline prose link exception
+      const r = el.getBoundingClientRect();
+      if (r.top > vh * 2.5) continue;
+      if (r.width < 24 || r.height < 24) {
+        if (aaFailCount < 5) {
+          issues.push({
+            rule: "H5_03_TOUCH_TARGET_TOO_SMALL",
+            severity: "ERROR",
+            detail: `Interactive control ${shortLabel(el)} is ${Math.round(r.width)}x${Math.round(r.height)}px (<24px WCAG 2.2 AA floor)`,
+            fix: "Expand hit target to >=44x44px (or >=24x24px absolute AA floor with >=8px spacing)."
+          });
+        }
+        aaFailCount++;
+      } else if (r.height < 40 && el.matches("button, [role='tab'], .btn, .topbar-btn, .dock-btn, .seg-btn, .login-mode-btn, .login-submit")) {
+        if (higWarnCount < 5) {
+          issues.push({
+            rule: "H5_03_TOUCH_TARGET_BELOW_HIG",
+            severity: "WARNING",
+            detail: `Mobile control ${shortLabel(el)} height is ${Math.round(r.height)}px (<44px Apple HIG / 48dp M3 target)`,
+            fix: "Set min-height: 44px on primary mobile buttons, segmented tabs, and header/dock controls."
+          });
+        }
+        higWarnCount++;
+      }
+    }
+
+    // H5-04: Duplicate Primary CTAs Above the Fold
+    const firstFoldPrimary = [];
+    for (const el of controls) {
+      const r = el.getBoundingClientRect();
+      if (r.top < 0 || r.top > vh) continue;
+      const cls = typeof el.className === "string" ? el.className : "";
+      const isPrimary = /\b(is-primary|btn-primary|primary-cta|login-submit)\b/i.test(cls);
+      if (isPrimary) {
+        const target = el.getAttribute("data-nav") || el.getAttribute("href") || el.getAttribute("data-action") || "";
+        firstFoldPrimary.push({ el, target, text: (el.textContent || "").replace(/\s+/g, " ").trim() });
+      }
+    }
+    const targetMap = new Map();
+    for (const item of firstFoldPrimary) {
+      if (!item.target) continue;
+      if (targetMap.has(item.target)) {
+        const prev = targetMap.get(item.target);
+        issues.push({
+          rule: "H5_04_DUPLICATE_PRIMARY_CTA",
+          severity: "ERROR",
+          detail: `Duplicate above-the-fold primary CTAs "${prev.text}" and "${item.text}" both route to "${item.target}"`,
+          fix: "Keep exactly ONE primary CTA above the fold on mobile; remove the duplicate header or body CTA."
+        });
+      } else {
+        targetMap.set(item.target, item);
+      }
+    }
+    if (firstFoldPrimary.length > 2) {
+      issues.push({
+        rule: "H5_04_TOO_MANY_PRIMARY_CTAS",
+        severity: "WARNING",
+        detail: `${firstFoldPrimary.length} solid primary CTAs visible simultaneously in first viewport`,
+        fix: "Reduce to 1 clear primary CTA above the fold; demote secondary actions to ghost/outline buttons."
+      });
+    }
+
+    // H5-05: Nested Card Depth (>=3) & Horizontal Inset Budget (>16% lost)
+    const isStyledBox = (el) => {
+      const s = getComputedStyle(el);
+      const pl = parseFloat(s.paddingLeft) || 0;
+      const pr = parseFloat(s.paddingRight) || 0;
+      if (pl + pr < 12) return false;
+      const hasBorder = (parseFloat(s.borderLeftWidth) || 0) >= 0.5 && s.borderLeftColor !== "rgba(0, 0, 0, 0)" && s.borderLeftColor !== "transparent";
+      const hasShadow = s.boxShadow && s.boxShadow !== "none";
+      const hasBg = s.backgroundColor && s.backgroundColor !== "rgba(0, 0, 0, 0)" && s.backgroundColor !== "transparent";
+      const hasRadius = (parseFloat(s.borderTopLeftRadius) || 0) >= 4;
+      return (hasBorder || hasShadow) || (hasBg && hasRadius);
+    };
+    let nestWarned = 0;
+    for (const el of document.querySelectorAll(".card, .pipeline-card, .ready-item, article, [class*='card']")) {
+      if (!isVisible(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.top > vh * 1.6 || r.width < 100) continue;
+      let depth = 0;
+      let cur = el;
+      while (cur && cur !== document.body && cur !== document.documentElement) {
+        if (isStyledBox(cur)) depth++;
+        cur = cur.parentElement;
+      }
+      if (depth >= 3 && nestWarned < 3) {
+        issues.push({
+          rule: "H5_05_NESTED_CARD_DEPTH",
+          severity: "ERROR",
+          detail: `${shortLabel(el)} sits inside ${depth} nested padded card layers on ${vw}px screen`,
+          fix: "Flatten to at most 1 surface layer on mobile (edge-to-edge 1px hairline list or iOS insetGrouped) instead of card-in-card-in-card."
+        });
+        nestWarned++;
+      }
+    }
+
+    // H5-06: Mobile Header Bloat (>64px warn, >80px or >3 controls error)
+    for (const hdr of document.querySelectorAll("header, .stage-topbar, .topbar, .mobile-header")) {
+      if (!isVisible(hdr)) continue;
+      const r = hdr.getBoundingClientRect();
+      if (r.top > 24 || r.width < vw * 0.7) continue;
+      const hdrBtns = Array.from(hdr.querySelectorAll("button, a[href], [role='button']")).filter(isVisible);
+      if (r.height > 80 || hdrBtns.length > 3) {
+        issues.push({
+          rule: "H5_06_HEADER_BLOAT",
+          severity: "ERROR",
+          detail: `Mobile header ${shortLabel(hdr)} is ${Math.round(r.height)}px tall with ${hdrBtns.length} controls (limit: <=64px, <=3 controls)`,
+          fix: "Compress mobile top bar to 46-56px with title + at most 2 icon actions."
+        });
+      } else if (r.height > 64) {
+        issues.push({
+          rule: "H5_06_HEADER_BLOAT",
+          severity: "WARNING",
+          detail: `Mobile header ${shortLabel(hdr)} is ${Math.round(r.height)}px tall (recommended: 46-56px)`,
+          fix: "Trim vertical padding so above-the-fold content sits higher."
+        });
+      }
+    }
+
+    // H5-07: iOS Safari Input Auto-Zoom (<16px)
+    let zoomCount = 0;
+    for (const inp of document.querySelectorAll("input, textarea, select")) {
+      if (!isVisible(inp)) continue;
+      const type = (inp.getAttribute("type") || "text").toLowerCase();
+      if (["hidden", "checkbox", "radio", "range", "color", "file", "submit", "button"].includes(type)) continue;
+      const fs = parseFloat(getComputedStyle(inp).fontSize);
+      if (fs > 0 && fs < 16) {
+        if (zoomCount < 5) {
+          issues.push({
+            rule: "H5_07_IOS_INPUT_AUTOZOOM",
+            severity: "ERROR",
+            detail: `Form control ${shortLabel(inp)} has computed font-size ${fs.toFixed(1)}px (<16px triggers iOS Safari focus zoom)`,
+            fix: "Set font-size: 16px minimum on ALL mobile input, textarea, and select elements (including login & modal inputs)."
+          });
+        }
+        zoomCount++;
+      }
+    }
+
+    // H5-08: Legacy 100vh without svh/dvh fallback & 100vw trap (safe try/catch for CORS)
+    let vhIssues = 0;
+    for (const sheet of Array.from(document.styleSheets || [])) {
+      let rules;
+      try {
+        rules = sheet.cssRules;
+      } catch (e) {
+        continue; // Cross-origin stylesheet; skip safely
+      }
+      if (!rules) continue;
+      const scanRules = (ruleList) => {
+        for (const rule of Array.from(ruleList || [])) {
+          if (rule.cssRules) {
+            scanRules(rule.cssRules);
+            continue;
+          }
+          if (!rule.cssText) continue;
+          const txt = rule.cssText;
+          if (/\b(?:min-)?height\s*:\s*100vh\b/i.test(txt) && !/\b100[sd]vh\b/i.test(txt)) {
+            if (vhIssues < 3) {
+              issues.push({
+                rule: "H5_08_LEGACY_100VH",
+                severity: "WARNING",
+                detail: `Legacy 100vh rule without 100svh/100dvh override: "${rule.selectorText || "(rule)"}"`,
+                fix: "Use 100svh for stable initial-fit containers or 100dvh for dynamic full-screen overlays."
+              });
+            }
+            vhIssues++;
+          }
+          if (/\bwidth\s*:\s*100vw\b/i.test(txt)) {
+            if (vhIssues < 3) {
+              issues.push({
+                rule: "H5_08_100VW_OVERFLOW_TRAP",
+                severity: "WARNING",
+                detail: `width: 100vw detected on "${rule.selectorText || "(rule)"}" (causes scrollbar horizontal overflow)`,
+                fix: "Replace width: 100vw with width: 100%."
+              });
+            }
+            vhIssues++;
+          }
+        }
+      };
+      scanRules(rules);
+    }
+
+    // H5-09: Visible Classic Desktop Scrollbar Inside Mobile Viewport
+    let sbCount = 0;
+    for (const el of document.querySelectorAll("main, section, div, aside")) {
+      if (!isVisible(el)) continue;
+      const s = getComputedStyle(el);
+      if (s.overflowY !== "auto" && s.overflowY !== "scroll") continue;
+      const borderX = (parseFloat(s.borderLeftWidth) || 0) + (parseFloat(s.borderRightWidth) || 0);
+      const sbWidth = el.offsetWidth - el.clientWidth - borderX;
+      if (sbWidth >= 6 && sbCount < 3) {
+        issues.push({
+          rule: "H5_09_DESKTOP_SCROLLBAR_VISIBLE",
+          severity: "WARNING",
+          detail: `Classic ${Math.round(sbWidth)}px desktop scrollbar rendered inside mobile container ${shortLabel(el)}`,
+          fix: "Hide classic scrollbar in mobile preview containers (scrollbar-width: none; ::-webkit-scrollbar { display: none; })."
+        });
+        sbCount++;
+      }
+    }
+  }
+
+  return { viewport: `${vw}x${vh}`, mode: isMobile ? "mobile" : "desktop", bands, issues };
 }
 """
 
 
-def run_check(target: str, check_mobile: bool = False):
+def run_check(target: str, check_mobile: bool = False, mobile_only: bool = False, allow_qa_controls: bool = False):
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
@@ -165,22 +562,34 @@ def run_check(target: str, check_mobile: bool = False):
     if not target.startswith(("http://", "https://", "file://")):
         url = Path(os.path.abspath(target)).as_uri()
 
-    viewports = [(1440, 900)]
-    if check_mobile:
-        viewports.append((390, 844))
+    runs_spec = []
+    if not mobile_only:
+        runs_spec.append({"width": 1440, "height": 900, "is_mobile": False, "has_touch": False, "dpr": 1})
+    if check_mobile or mobile_only:
+        runs_spec.append({"width": 390, "height": 844, "is_mobile": True, "has_touch": True, "dpr": 3})
+        runs_spec.append({"width": 375, "height": 667, "is_mobile": True, "has_touch": True, "dpr": 2})
 
     report = {"target": target, "runs": [], "errors": 0, "warnings": 0}
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
-        for vw, vh in viewports:
-            page = browser.new_page(viewport={"width": vw, "height": vh})
+        for spec in runs_spec:
+            context = browser.new_context(
+                viewport={"width": spec["width"], "height": spec["height"]},
+                is_mobile=spec["is_mobile"],
+                has_touch=spec["has_touch"],
+                device_scale_factor=spec["dpr"],
+            )
+            page = context.new_page()
             console_errors = []
             page.on("pageerror", lambda err: console_errors.append(str(err)))
             page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
 
             page.goto(url, wait_until="networkidle", timeout=30000)
             page.wait_for_timeout(400)
-            res = page.evaluate(VALIDATOR_JS)
+            res = page.evaluate(VALIDATOR_JS, {
+                "isMobile": spec["is_mobile"],
+                "allowQaControls": allow_qa_controls,
+            })
             for ce in console_errors:
                 res["issues"].append({
                     "rule": "R8_CONSOLE_AND_PAGE_ERRORS",
@@ -194,7 +603,7 @@ def run_check(target: str, check_mobile: bool = False):
                     report["errors"] += 1
                 else:
                     report["warnings"] += 1
-            page.close()
+            context.close()
         browser.close()
 
     report["status"] = "FAIL" if report["errors"] > 0 else ("WARN" if report["warnings"] > 0 else "PASS")
@@ -203,8 +612,15 @@ def run_check(target: str, check_mobile: bool = False):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Playwright Real-Render Layout Validator")
+    parser = argparse.ArgumentParser(description="Playwright Real-Render Desktop & Mobile H5 Layout Validator")
     parser.add_argument("target", help="Local HTML file path or http(s) URL")
-    parser.add_argument("--mobile", action="store_true", help="Also validate 390x844 mobile viewport")
+    parser.add_argument("--mobile", action="store_true", help="Also validate 390x844 and 375x667 mobile H5 viewports")
+    parser.add_argument("--mobile-only", action="store_true", help="Validate only 390x844 and 375x667 mobile H5 viewports")
+    parser.add_argument("--allow-qa-controls", action="store_true", help="Skip R10 leaked QA state-switcher check")
     args = parser.parse_args()
-    sys.exit(run_check(args.target, check_mobile=args.mobile))
+    sys.exit(run_check(
+        args.target,
+        check_mobile=args.mobile,
+        mobile_only=args.mobile_only,
+        allow_qa_controls=args.allow_qa_controls,
+    ))
