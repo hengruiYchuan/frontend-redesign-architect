@@ -8,10 +8,12 @@ An **all-in-one** open-source Agent Skill for Claude Code, Codex, Cursor, Gemini
 
 ## What It Does End-to-End
 
-1. **Step -1 — Codebase Discovery & Multi-Role Live Capture (`references/live-browser-capture.md`)**: Scans routes/roles (User / Partner / Admin), requests non-prod test account/quota permission, captures `1440×900` (`dpr=1`) full-state screenshots + JS render telemetry via `ego-browser` / Playwright / Chrome DevTools MCP (with screenshot fallback).
+0. **Mode B — Clean-Slate Total Rebuild (`references/clean-slate-rebuild.md`)**: Strict **Visual Quarantine** (zero legacy screenshots/CSS/layout anchoring) — extracts only a headless plain-text Content & Capability Inventory, redesigns 0-to-1 as a Day-0 commercial launch, passes the Anti-Anchoring Gate, and outputs a Preserve-API / Burn-and-Rebuild-UI handoff.
+1. **Step -1 (Mode A) — Codebase Discovery & Multi-Role Live Capture (`references/live-browser-capture.md`)**: Scans routes/roles (User / Partner / Admin), requests non-prod test account/quota permission, captures `1440×900` (`dpr=1`) full-state screenshots + JS render telemetry via `ego-browser` / Playwright / Chrome DevTools MCP (with screenshot fallback).
 2. **Step 0–1 — Purpose Interrogation & Mandatory Original Screenshot Annotation (`references/product-interrogation.md`)**: Asks only intent/workflows/scale; annotates numbered defects directly on real screenshots.
 3. **Step 2 — 5 Zero-Reference Craft Archetypes + Role-Aware Tiering (`references/master-archetypes.md`)**: Includes **Archetype E: Commercial Visual Studio** with automatic role-aware tiering and 1:1 **Full-Detail Fidelity**.
-4. **Step 2.2 — Signature Craft, Design Philosophy & Micro-Delights (`references/signature-craft-and-delight.md`)**:
+4. **Step 2.2 & 2.3 — Signature Craft & 4-Layer Interaction Engineering (`references/signature-craft-and-delight.md`, `references/interaction-engineering.md`)**:
+   - **4-Layer Interaction Engineering**: Rauno's Invisible Details Checklist (`mousedown` menus, zero dead zones, flash-free theme swap, off-screen animation pause), Scroll Choreography & Shared-Element FLIP (`Lenis + GSAP ScrollTrigger`), Direct Manipulation physics gestures & full **10-State Component Contract**, plus open-source primitive mapping (`animate-ui`, `motion-primitives`, `magicui`, `cult-ui`, `react-bits`, `lenis`, `use-gesture`).
    - Declares a physical **Interaction Thesis**, per-section **Feeling Curve**, and **One Engineered Peak** (Hero-First Gate).
    - Enforces **1–2 bespoke Signature Moves** unique to the product domain (never generic hover lifts).
    - Balances three motion lenses (restraint × precision × delight) with **interruptible choreography** and an 8-recipe Micro-Delight Cookbook (Morphing Spring Pill, Mechanical Flip Counter, Live A/B Scrubber, Pointer-Tracked Specular Rim, SVG Path Draw-On, ±4° Tilt, Film Grain, Status Morph).
