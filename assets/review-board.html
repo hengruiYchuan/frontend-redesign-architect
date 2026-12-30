@@ -336,7 +336,8 @@
     .fb-card {
       transition: border-color 0.15s ease, background 0.15s ease;
     }
-    .fb-card:hover {
+    .fb-card:hover,
+    .fb-card.is-hover-link {
       border-color: rgba(245,158,11,0.75) !important;
       background: rgba(245,158,11,0.07);
     }
@@ -716,7 +717,7 @@
 
   <!-- Shortcuts Modal -->
   <div class="modal-bg" id="shortcutsModal">
-    <div class="modal" style="max-width:440px;">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="快捷键速查" style="max-width:440px;">
       <div class="row" style="padding:12px 14px;border-bottom:1px solid var(--border-subtle);justify-content:space-between;">
         <strong>快捷键速查</strong>
         <span class="mono" style="font-size:11px;color:var(--text-secondary);">按 ? 切换</span>
@@ -763,6 +764,7 @@
       fbFilter: 'all',
       editingFbId: '',
       lastDeleted: null,
+      deletedStack: [],
       spaceDown: false,
       showAi: true,
       showHuman: true,
@@ -802,7 +804,8 @@
     ];
 
     const $ = id => document.getElementById(id);
-    const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+    const num = v => (Number.isFinite(Number(v)) ? Number(v) : 0);
     const getVer = (id = state.currentVersionId) => state.versions.find(v => v.id === id) || state.versions[0];
     const findScreen = id => (state.config.screens || []).find(s => s.id === id) || null;
     const getScreen = id => findScreen(id) || state.config.screens[0];
@@ -937,7 +940,11 @@
       if (!ver || !Array.isArray(ver.userFeedback)) return;
       const idx = ver.userFeedback.findIndex(x => x.id === id);
       if (idx < 0) return;
-      state.lastDeleted = { verId: ver.id, item: ver.userFeedback[idx], index: idx };
+      const record = { verId: ver.id, item: ver.userFeedback[idx], index: idx };
+      state.deletedStack = Array.isArray(state.deletedStack) ? state.deletedStack : [];
+      state.deletedStack.push(record);
+      if (state.deletedStack.length > 20) state.deletedStack.shift();
+      state.lastDeleted = record;
       ver.userFeedback.splice(idx, 1);
       if (state.activeFeedbackId === id) state.activeFeedbackId = '';
       renderAll();
@@ -945,34 +952,53 @@
     }
 
     function undoDelete() {
-      const ld = state.lastDeleted;
+      const stack = Array.isArray(state.deletedStack) ? state.deletedStack : [];
+      const ld = stack.pop() || state.lastDeleted;
+      state.lastDeleted = stack.length ? stack[stack.length - 1] : null;
       if (!ld) return showToast('没有可撤销的删除');
       const ver = getVer(ld.verId);
       if (!ver) return showToast('无法撤销：原版本不存在');
       ver.userFeedback = ver.userFeedback || [];
-      if (ver.userFeedback.some(x => x.id === ld.item.id)) { state.lastDeleted = null; return; }
+      if (ver.userFeedback.some(x => x.id === ld.item.id)) return showToast('该批注已存在');
       const idx = Math.max(0, Math.min(ld.index, ver.userFeedback.length));
       ver.userFeedback.splice(idx, 0, ld.item);
-      state.lastDeleted = null;
+      if (state.currentVersionId !== ver.id) {
+        state.currentVersionId = ver.id;
+        state.protoScreenId = '';
+        state.protoRoute = '';
+        state.protoTitle = '';
+        state.promptMode = '';
+        state.fbFilter = 'all';
+      }
       state.activeFeedbackId = ld.item.id;
       renderAll();
       showToast('已撤销删除');
     }
 
+    let scrollRestoreTimers = [];
+    let scrollRestoreLoadHandler = null;
+    function clearScrollRestore() {
+      scrollRestoreTimers.forEach(id => clearTimeout(id));
+      scrollRestoreTimers = [];
+      if (scrollRestoreLoadHandler) {
+        try { $('demoFrame')?.removeEventListener('load', scrollRestoreLoadHandler); } catch (e) {}
+        scrollRestoreLoadHandler = null;
+      }
+    }
     function scheduleScrollRestore(fbId, sx, sy) {
+      clearScrollRestore();
       const run = () => {
-        if (state.activeFeedbackId !== fbId) return;
+        if (state.viewMode !== 'demo' || state.activeFeedbackId !== fbId) return;
         try {
           const w = $('demoFrame')?.contentWindow;
           if (w) w.scrollTo(sx || 0, sy || 0);
         } catch (e) {}
       };
-      [120, 350, 700].forEach(ms => setTimeout(run, ms));
+      scrollRestoreTimers = [120, 350, 700].map(ms => setTimeout(run, ms));
       try {
         const frame = $('demoFrame');
-        if (window.__rbScrollLoadHandler) frame.removeEventListener('load', window.__rbScrollLoadHandler);
-        window.__rbScrollLoadHandler = () => setTimeout(run, 80);
-        frame.addEventListener('load', window.__rbScrollLoadHandler, { once: true });
+        scrollRestoreLoadHandler = () => { setTimeout(run, 80); clearScrollRestore(); };
+        frame.addEventListener('load', scrollRestoreLoadHandler);
       } catch (e) {}
     }
 
@@ -1083,7 +1109,7 @@
       if (activeVp === 'desktop' && state.showAi && Array.isArray(sData.aiNotes)) {
         const cls = ver.type === 'diagnosis' ? 'pin-diag' : 'pin-rat';
         sData.aiNotes.forEach((n, i) => {
-          html += `<button class="pin ${cls}" data-pin-screen="${esc(screenId)}" data-pin-kind="ai" style="left:${n.x}%;top:${n.y}%;" title="${esc(n.title)}">${i + 1}</button>`;
+          html += `<button class="pin ${cls}" data-pin-screen="${esc(screenId)}" data-pin-kind="ai" style="left:${num(n.x)}%;top:${num(n.y)}%;" title="${esc(n.title)}">${i + 1}</button>`;
         });
       }
       if (state.showHuman && Array.isArray(ver.userFeedback)) {
@@ -1093,9 +1119,9 @@
           const label = '评' + (globalIdx + 1);
           const active = f.id && f.id === state.activeFeedbackId ? ' is-active' : '';
           if (f.type === 'box') {
-            html += `<div class="box-annot${active}" data-fb-id="${esc(f.id || '')}" data-pin-screen="${esc(screenId)}" data-pin-kind="human" style="left:${f.x}%;top:${f.y}%;width:${f.w}%;height:${f.h}%;" title="${esc(f.text)}"><span class="box-annot-tag">${label}</span></div>`;
+            html += `<div class="box-annot${active}" data-fb-id="${esc(f.id || '')}" data-pin-screen="${esc(screenId)}" data-pin-kind="human" style="left:${num(f.x)}%;top:${num(f.y)}%;width:${num(f.w)}%;height:${num(f.h)}%;" title="${esc(f.text)}"><span class="box-annot-tag">${label}</span></div>`;
           } else {
-            html += `<button class="pin pin-human${active}" data-fb-id="${esc(f.id || '')}" data-pin-screen="${esc(screenId)}" data-pin-kind="human" style="left:${f.x}%;top:${f.y}%;" title="${esc(f.text)}">${label}</button>`;
+            html += `<button class="pin pin-human${active}" data-fb-id="${esc(f.id || '')}" data-pin-screen="${esc(screenId)}" data-pin-kind="human" style="left:${num(f.x)}%;top:${num(f.y)}%;" title="${esc(f.text)}">${label}</button>`;
           }
         });
       }
@@ -1122,6 +1148,7 @@
     function renderAll() {
       const ver = getVer();
       if (!ver) return;
+      if (state.viewMode !== 'demo') clearScrollRestore();
       const currentProtoSrc = resolveProtoSrc(ver);
       const hasCurrentProto = Boolean(currentProtoSrc);
 
@@ -1138,6 +1165,8 @@
         state.protoTitle = '';
         state.activeFeedbackId = '';
         state.promptMode = '';
+        state.fbFilter = 'all';
+        clearScrollRestore();
         renderAll();
       });
 
@@ -2041,12 +2070,12 @@
       let html = '';
       ver.userFeedback.forEach((f, globalIdx) => {
         if (f.viewMode !== 'prototype' || f.screenId !== activeSid || (f.viewport || 'desktop') !== activeVp) return;
-        const active = f.id === state.activeFeedbackId ? ' is-active' : '';
+        const active = (f.id && f.id === state.activeFeedbackId) ? ' is-active' : '';
         const label = '评' + (globalIdx + 1);
         if (f.type === 'box') {
-          html += `<div class="box-annot${active}" data-fb-id="${esc(f.id)}" data-demo-fb="${esc(f.id)}" style="left:${f.x}%;top:${f.y}%;width:${f.w}%;height:${f.h}%;" title="${esc(f.text)}"><button type="button" class="box-annot-tag" data-demo-fb-btn="${esc(f.id)}">${label}</button></div>`;
+          html += `<div class="box-annot${active}" data-fb-id="${esc(f.id || '')}" data-demo-fb="${esc(f.id || '')}" style="left:${num(f.x)}%;top:${num(f.y)}%;width:${num(f.w)}%;height:${num(f.h)}%;" title="${esc(f.text)}"><button type="button" class="box-annot-tag" data-demo-fb-btn="${esc(f.id || '')}">${label}</button></div>`;
         } else {
-          html += `<button type="button" class="pin pin-human${active}" data-fb-id="${esc(f.id)}" data-demo-fb-btn="${esc(f.id)}" style="left:${f.x}%;top:${f.y}%;" title="${esc(f.text)}">${label}</button>`;
+          html += `<button type="button" class="pin pin-human${active}" data-fb-id="${esc(f.id || '')}" data-demo-fb-btn="${esc(f.id || '')}" style="left:${num(f.x)}%;top:${num(f.y)}%;" title="${esc(f.text)}">${label}</button>`;
         }
       });
       pins.innerHTML = html;
@@ -2518,10 +2547,10 @@
           const keepCnt = filtered.filter(x => x.priority === 'keep').length;
           const filterBarHtml = `<div class="fb-filter-bar" id="fbFilterBar">
             <div class="fb-filter-tabs" role="tablist" aria-label="批注筛选">
-              <button type="button" class="fb-filter-btn${curFilter === 'all' ? ' is-active' : ''}" data-fb-filter="all">全部 <span>${list.length}</span></button>
-              <button type="button" class="fb-filter-btn${curFilter === 'page' ? ' is-active' : ''}" data-fb-filter="page">本页 <span>${pageCnt}</span></button>
-              <button type="button" class="fb-filter-btn${curFilter === 'desktop' ? ' is-active' : ''}" data-fb-filter="desktop">🖥 桌面 <span>${desktopCnt}</span></button>
-              <button type="button" class="fb-filter-btn${curFilter === 'h5' ? ' is-active' : ''}" data-fb-filter="h5">📱 H5 <span>${h5Cnt}</span></button>
+              <button type="button" role="tab" aria-selected="${curFilter === 'all'}" class="fb-filter-btn${curFilter === 'all' ? ' is-active' : ''}" data-fb-filter="all">全部 <span>${list.length}</span></button>
+              <button type="button" role="tab" aria-selected="${curFilter === 'page'}" class="fb-filter-btn${curFilter === 'page' ? ' is-active' : ''}" data-fb-filter="page">本页 <span>${pageCnt}</span></button>
+              <button type="button" role="tab" aria-selected="${curFilter === 'desktop'}" class="fb-filter-btn${curFilter === 'desktop' ? ' is-active' : ''}" data-fb-filter="desktop">🖥 桌面 <span>${desktopCnt}</span></button>
+              <button type="button" role="tab" aria-selected="${curFilter === 'h5'}" class="fb-filter-btn${curFilter === 'h5' ? ' is-active' : ''}" data-fb-filter="h5">📱 H5 <span>${h5Cnt}</span></button>
             </div>
             <div class="fb-summary">当前显示 ${filtered.length} 条 · 必改 ${mustCnt} · 建议优化 ${suggestCnt}${keepCnt ? ` · 保持 ${keepCnt}` : ''}</div>
           </div>`;
@@ -2593,6 +2622,14 @@
             card.addEventListener('mouseenter', () => setFeedbackHoverLink(id, true));
             card.addEventListener('mouseleave', () => setFeedbackHoverLink(id, false));
           });
+          document.querySelectorAll('[data-fb-id]:not(.fb-card)').forEach(pin => {
+            if (pin.__rbHoverBound) return;
+            pin.__rbHoverBound = true;
+            const id = pin.dataset.fbId;
+            if (!id) return;
+            pin.addEventListener('mouseenter', () => setFeedbackHoverLink(id, true));
+            pin.addEventListener('mouseleave', () => setFeedbackHoverLink(id, false));
+          });
           body.querySelectorAll('[data-jump-fb]').forEach(card => card.onclick = e => {
             if (e.target.closest('[data-del], [data-edit-fb]')) return;
             const f = list.find(x => x.id === card.dataset.jumpFb);
@@ -2604,6 +2641,7 @@
             if (f.screenId) state.selectedScreenId = f.screenId;
             const shouldRestoreScroll = f.viewMode === 'prototype' && Boolean(resolveProtoSrc(ver));
             if (shouldRestoreScroll && state.viewMode !== 'demo') state.viewMode = 'demo';
+            if (!shouldRestoreScroll && state.viewMode === 'demo' && findScreen(f.screenId)) state.viewMode = 'topology';
             if (shouldRestoreScroll) {
               const targetSm = findScreen(f.screenId) || getScreenDisplay(f.screenId, f.route);
               const targetRoute = targetSm?.route || f.route || ('#' + f.screenId);
@@ -2879,8 +2917,8 @@
       applyCamera(smooth);
     }
 
-    async function saveFeedbackToDisk(silent = false) {
-      const ver = getVer();
+    async function saveFeedbackToDisk(silent = false, targetVer = null) {
+      const ver = targetVer || getVer();
       const payload = { version: ver.id, items: ver.userFeedback || [] };
       if (isStaticMode) {
         if (!silent) {
@@ -3151,9 +3189,10 @@
       const prompt = `${header}${lines.length ? '\n\n' + lines.join('\n') : ''}\n\n${guardrail}${untouchedNote ? '\n\n' + untouchedNote : ''}`;
       copyText(prompt);
       window.__lastCopiedPrompt = prompt;
-      const savedOk = isStaticMode ? true : await saveFeedbackToDisk(true);
+      const savedOk = isStaticMode ? true : await saveFeedbackToDisk(true, ver);
       const baseMsg = effMode === 'direct-src' ? '已复制定向改源码指令' : '已复制按页锁定迭代指令';
-      showToast(savedOk ? `${baseMsg}并同步落盘批注` : `${baseMsg}，但自动落盘失败，请检查本地服务`);
+      if (isStaticMode) showToast(baseMsg);
+      else showToast(savedOk ? `${baseMsg}并同步落盘批注` : `${baseMsg}，但自动落盘失败，请检查本地服务`);
     };
 
     document.addEventListener('fullscreenchange', () => {
@@ -3187,9 +3226,10 @@
       }
       const k = e.key.toLowerCase();
       if ((e.ctrlKey || e.metaKey) && k === 'z') {
-        if (state.lastDeleted) { e.preventDefault(); undoDelete(); }
+        if ((state.deletedStack && state.deletedStack.length) || state.lastDeleted) { e.preventDefault(); undoDelete(); }
         return;
       }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (k === 'f') { e.preventDefault(); toggleFullscreen(); }
       else if (k === 'd') { e.preventDefault(); state.deviceMode = state.deviceMode === 'mobile' ? 'desktop' : 'mobile'; renderAll(); if (isCamView()) setTimeout(() => fitView(true), 40); showToast(state.deviceMode === 'mobile' ? '已切换至 H5 (390×844)' : '已切换至桌面 (1440×900)'); }
       else if (k === 'h') { e.preventDefault(); state.showHuman = !state.showHuman; renderAll(); }
