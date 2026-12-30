@@ -382,6 +382,19 @@
     .role-btn:hover { border-color: #4B5563; color: #fff; }
     .role-btn.active { border-color: var(--accent); background: rgba(227,99,69,0.22); color: #FFB4A2; font-weight: 600; }
     .demo-subbar-label { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+    .quick-tags-wrap { display: flex; flex-direction: column; gap: 5px; }
+    .quick-tags-label { font-size: 10.5px; color: var(--text-muted); }
+    .quick-tags-list { display: flex; flex-wrap: wrap; gap: 5px; }
+    .quick-tag {
+      border: 1px solid #374151; background: #191E27; color: #CBD5E1;
+      border-radius: 999px; padding: 3px 9px; font-size: 11px; cursor: pointer;
+      transition: border-color .12s ease, background .12s ease, color .12s ease;
+      white-space: nowrap;
+    }
+    .quick-tag:hover { border-color: #F59E0B; color: #FDE68A; }
+    .quick-tag.active {
+      border-color: var(--human); background: rgba(245,158,11,0.18); color: #FDE68A; font-weight: 600;
+    }
     @media (max-width: 1520px) {
       .brand-sub { display: none; }
       .topbar .btn { padding: 4px 7px; }
@@ -607,7 +620,8 @@
       </div>
       <div style="padding:14px;display:flex;flex-direction:column;gap:10px;">
         <div class="modal-meta hidden" id="modalMeta"></div>
-        <textarea id="annotInput" rows="3" placeholder="写下具体修改意见，本地 AI 将精准读取此条批注并锁定未批注页面…"></textarea>
+        <div class="quick-tags-wrap" id="modalQuickTags"></div>
+        <textarea id="annotInput" rows="3" placeholder="点选上方常见问题标签（零打字直选），或补充具体细节…"></textarea>
         <div class="row">
           <button class="btn-outline prio-btn" data-prio="must" style="flex:1;">必改</button>
           <button class="btn-outline prio-btn" data-prio="suggest" style="flex:1;">建议优化</button>
@@ -687,6 +701,7 @@
       pending: null,
       pendingLayers: [],
       pendingLayerIdx: 0,
+      pendingIssueTags: [],
       prio: 'must',
       reviewRole: '',
       reviewMode: 'mock',
@@ -695,10 +710,42 @@
       loadedFrames: { specimen: false, demo: false }
     };
 
+    const QUICK_ISSUE_PRESETS = [
+      '布局不合理',
+      '没有对齐',
+      '元素间距有问题',
+      '内边距有问题',
+      '留白过多/过挤',
+      '视觉层级不清',
+      '对比度低/看不清',
+      'H5 适配有问题',
+      '冗余辅助文字太多',
+      '文案生硬/像乱码',
+      '交互反馈不明显',
+      '重新设计此区块'
+    ];
+
     const $ = id => document.getElementById(id);
     const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     const getVer = (id = state.currentVersionId) => state.versions.find(v => v.id === id) || state.versions[0];
-    const getScreen = id => state.config.screens.find(s => s.id === id) || state.config.screens[0];
+    const findScreen = id => (state.config.screens || []).find(s => s.id === id) || null;
+    const getScreen = id => findScreen(id) || state.config.screens[0];
+    function getScreenDisplay(screenId, route = '') {
+      const exact = findScreen(screenId);
+      if (exact) return { id: exact.id, name: exact.name, route: exact.route || ('#' + exact.id), isKnown: true };
+      const rk = normalizeRouteKey(route);
+      if (rk) {
+        const byRoute = (state.config.screens || []).find(s => normalizeRouteKey(s.route) === rk || s.id.toLowerCase() === rk);
+        if (byRoute) return { id: byRoute.id, name: byRoute.name, route: byRoute.route || ('#' + byRoute.id), isKnown: true };
+      }
+      const labels = (state.config && state.config.routeLabels) || {};
+      const sk = normalizeRouteKey(screenId);
+      let friendly = labels[rk] || labels[sk] || '';
+      const cleaned = String(route || screenId || '').replace(/^#\/?/, '').replace(/^\//, '').replace(/[?#].*$/, '');
+      if (!friendly && cleaned) friendly = cleaned;
+      const fallbackRoute = route || (sk ? '#/' + sk : (screenId ? '#' + screenId : ''));
+      return { id: screenId || rk || 'unknown', name: friendly || screenId || rk || '未命名页面', route: fallbackRoute, isKnown: false };
+    }
     const isCamView = () => ['topology', 'split', 'curtain'].includes(state.viewMode);
 
     function activeCam() { return state.cams[state.viewMode] || state.cams.topology; }
@@ -1065,8 +1112,13 @@
         matched = screens.find(s => normalizeRouteKey(s.route) === pathKey);
       }
       const screenId = matched ? matched.id : (hashKey || dataKey || (screens[0]?.id || 'index'));
-      const route = matched ? (matched.route || '#' + matched.id) : (rawHash ? '#' + rawHash : (dataScreen || pathname || '#index'));
-      const title = matched ? matched.name : (docTitle || screenId);
+      const route = matched ? (matched.route || '#' + matched.id) : (rawHash ? '#/' + rawHash.replace(/^\/+/, '') : (dataScreen || pathname || '#index'));
+      let title = '';
+      if (matched) title = matched.name;
+      else {
+        const labels = (state.config && state.config.routeLabels) || {};
+        title = labels[hashKey] || labels[dataKey] || (rawHash ? rawHash : (docTitle || screenId));
+      }
       return { screenId, route, title, isKnown: Boolean(matched) };
     }
 
@@ -2214,11 +2266,11 @@
       const activeScreenId = (isDemo && hasCurrentProto)
         ? (state.protoScreenId || state.selectedScreenId)
         : state.selectedScreenId;
-      const s = getScreen(activeScreenId);
+      const s = getScreenDisplay(activeScreenId, isDemo ? state.protoRoute : '');
       const sData = (ver.screens || {})[s?.id] || {};
       const b = badgeInfo(sData, ver);
-      const demoTitle = state.protoTitle || s?.name || '交互原型';
-      const demoRoute = state.protoRoute || (s?.route || '');
+      const demoTitle = state.protoTitle || s.name || '交互原型';
+      const demoRoute = state.protoRoute || s.route || '';
       if (isDemo && hasCurrentProto) {
         $('inspTitle').textContent = `交互原型 · ${demoTitle}`;
         $('inspRoute').textContent = `${demoRoute} · ${state.deviceMode === 'mobile' ? 'H5 390×844' : '桌面 1440×900'} · ${ver.label || ver.id}`;
@@ -2275,7 +2327,7 @@
         } else {
           const prioLabel = p => ({ must: '必改', suggest: '建议优化', keep: '保持现状' }[p] || p || '必改');
           body.innerHTML = list.map((f, i) => {
-            const sm = getScreen(f.screenId);
+            const sm = getScreenDisplay(f.screenId, f.route);
             const isProto = f.viewMode === 'prototype';
             const vpLabel = isProto ? (f.viewport === 'h5' ? '交互原型 · H5' : '交互原型 · 桌面') : '画板截图';
             const coords = f.type === 'box' ? `box(${f.x}%,${f.y}%,${f.w}%×${f.h}%)` : `pin(${f.x}%,${f.y}%)`;
@@ -2284,6 +2336,9 @@
             const te = f.targetElement;
             const kindBadge = isProto && te && te.hitKindLabel
               ? `<span class="badge ${te.hitKind === 'media-bg' ? 'badge-warn' : (te.hitKind === 'group' ? 'badge-lock' : 'badge-upd')}">${esc(te.hitKindLabel)}</span>`
+              : '';
+            const issueTags = Array.isArray(f.issueTags) && f.issueTags.length
+              ? `<div class="row" style="gap:4px;flex-wrap:wrap;">${f.issueTags.map(t => `<span class="badge badge-warn">${esc(t)}</span>`).join('')}</div>`
               : '';
             const targetLine = isProto && te
               ? `<div class="mono" style="font-size:10px;color:#93C5FD;word-break:break-all;">目标：${esc(te.summary || te.selector || te.tag || '')}</div>`
@@ -2297,7 +2352,7 @@
             }
             return `<div class="card fb-card${isActive}" data-fb-id="${esc(f.id)}"${isProto ? ' data-jump-fb="' + esc(f.id) + '"' : ''} style="border-color:rgba(245,158,11,0.35);${isProto ? 'cursor:pointer;' : ''}">
               <div class="row" style="justify-content:space-between;">
-                <strong>评${i+1} · ${esc(sm?.name || f.screenId)}</strong>
+                <strong>评${i+1} · ${esc(sm.name)}</strong>
                 <button class="btn" data-del="${f.id}" style="padding:2px 6px;color:#FCA5A5;">删除</button>
               </div>
               <div class="row" style="gap:4px;flex-wrap:wrap;">
@@ -2305,6 +2360,7 @@
                 <span class="badge ${f.priority === 'must' ? 'badge-diag' : (f.priority === 'keep' ? 'badge-lock' : 'badge-upd')}">${esc(prioLabel(f.priority))}</span>
                 ${kindBadge}
               </div>
+              ${issueTags}
               <div style="font-size:12px;line-height:1.5;">${esc(f.text)}</div>
               ${targetLine}
               ${extraLines.join('')}
@@ -2327,7 +2383,7 @@
             if ((!f.viewport || f.viewport === 'desktop') && state.deviceMode !== 'desktop') state.deviceMode = 'desktop';
             if (f.screenId) state.selectedScreenId = f.screenId;
             if (state.viewMode === 'demo' && f.viewMode === 'prototype') {
-              const targetSm = getScreen(f.screenId);
+              const targetSm = findScreen(f.screenId) || getScreenDisplay(f.screenId, f.route);
               const targetRoute = targetSm?.route || f.route || ('#' + f.screenId);
               if (ver.reviewAuth) {
                 const roleId = inferRoleForScreen(ver, f.screenId);
@@ -2355,7 +2411,7 @@
 
       const fbAll = ver.userFeedback || [];
       const protoCount = fbAll.filter(f => f.viewMode === 'prototype').length;
-      const annPages = [...new Set(fbAll.map(f => getScreen(f.screenId)?.name || f.screenId))];
+      const annPages = [...new Set(fbAll.map(f => getScreenDisplay(f.screenId, f.route).name))];
       const effMode = getEffectivePromptMode(ver);
       document.querySelectorAll('[data-prompt-mode]').forEach(b => {
         b.className = 'btn ' + (b.dataset.promptMode === effMode ? 'active-accent' : '');
@@ -2494,17 +2550,35 @@
       });
     }
 
+    function renderModalQuickTags() {
+      const wrap = $('modalQuickTags');
+      if (!wrap) return;
+      const activeSet = new Set(state.pendingIssueTags || []);
+      wrap.innerHTML = `<div class="quick-tags-label">常见问题快捷点选（可多选，不填文字也能直接确认）</div><div class="quick-tags-list" id="modalQuickTagsList">` +
+        QUICK_ISSUE_PRESETS.map(tag => `<button type="button" class="quick-tag${activeSet.has(tag) ? ' active' : ''}" data-issue-tag="${esc(tag)}">${activeSet.has(tag) ? '✓ ' : ''}${esc(tag)}</button>`).join('') +
+        `</div>`;
+      wrap.querySelectorAll('[data-issue-tag]').forEach(btn => btn.onclick = () => {
+        const tag = btn.dataset.issueTag;
+        const cur = new Set(state.pendingIssueTags || []);
+        if (cur.has(tag)) cur.delete(tag); else cur.add(tag);
+        state.pendingIssueTags = QUICK_ISSUE_PRESETS.filter(x => cur.has(x));
+        renderModalQuickTags();
+      });
+    }
+
     function openModal(p) {
       const { layers, ...cleanPending } = p;
       state.pending = cleanPending;
       state.pendingLayers = Array.isArray(layers) ? layers : [];
       state.pendingLayerIdx = 0;
+      state.pendingIssueTags = [];
       state.prio = 'must';
       document.querySelectorAll('.prio-btn').forEach(b => b.classList.toggle('active-prio', b.dataset.prio === state.prio));
-      const titleName = getScreen(p.screenId)?.name || p.screenId;
+      const titleName = getScreenDisplay(p.screenId, p.route).name;
       $('modalTitle').textContent = `批注「${titleName}」(${state.currentVersionId})`;
       $('modalCoords').textContent = p.type === 'box' ? `${p.x}%, ${p.y}% (${p.w}%×${p.h}%)` : `${p.x}%, ${p.y}%`;
       renderModalMeta();
+      renderModalQuickTags();
       $('annotInput').value = '';
       $('annotModal').style.display = 'flex';
       setTimeout(() => $('annotInput').focus(), 30);
@@ -2541,22 +2615,28 @@
       applyCamera(smooth);
     }
 
-    async function saveFeedbackToDisk() {
+    async function saveFeedbackToDisk(silent = false) {
       const ver = getVer();
       const payload = { version: ver.id, items: ver.userFeedback || [] };
       if (isStaticMode) {
-        copyText(JSON.stringify(payload, null, 2));
-        showToast('静态模式：已复制 user-feedback.json 到剪贴板');
+        if (!silent) {
+          copyText(JSON.stringify(payload, null, 2));
+          showToast('静态模式：已复制 user-feedback.json 到剪贴板');
+        }
         return;
       }
-      const res = await fetch('/api/feedback', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
-      });
-      if (res.ok) {
-        const out = await res.json();
-        showToast(`已保存 ${out.count} 条批注至 .redesign-board/${out.path}`);
-      } else {
-        showToast('保存失败，请检查本地 review_board.py 服务状态');
+      try {
+        const res = await fetch('/api/feedback', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+        });
+        if (res.ok) {
+          const out = await res.json();
+          if (!silent) showToast(`已保存 ${out.count} 条批注至 .redesign-board/${out.path}`);
+        } else if (!silent) {
+          showToast('保存失败，请检查本地 review_board.py 服务状态');
+        }
+      } catch (e) {
+        if (!silent) showToast('保存失败，请检查本地 review_board.py 服务状态');
       }
     }
 
@@ -2696,20 +2776,24 @@
     });
     $('confirmAnnotBtn').onclick = () => {
       const txt = $('annotInput').value.trim();
-      if (!txt) return showToast('请输入批注内容');
+      const tags = (state.pendingIssueTags || []).slice();
+      if (!txt && !tags.length) return showToast('请点选常见问题标签或输入批注内容');
       const ver = getVer();
       ver.userFeedback = ver.userFeedback || [];
       const newId = 'fb_' + Date.now();
-      ver.userFeedback.push({ id: newId, ...state.pending, priority: state.prio, text: txt });
+      const item = { id: newId, ...state.pending, priority: state.prio, text: txt || tags.join('、') };
+      if (tags.length) item.issueTags = tags;
+      ver.userFeedback.push(item);
       state.selectedScreenId = state.pending.screenId;
       state.activeFeedbackId = newId;
       state.inspectorTab = 'feedback';
       $('annotModal').style.display = 'none';
       state.pending = null;
+      state.pendingIssueTags = [];
       renderAll();
-      showToast('批注已添加，别忘了点击「保存批注到工作区」');
+      showToast('批注已添加，点击「复制给本地 AI」会自动同步落盘');
     };
-    $('saveFeedbackBtn').onclick = saveFeedbackToDisk;
+    $('saveFeedbackBtn').onclick = () => saveFeedbackToDisk(false);
     $('copyPromptBtn').onclick = () => {
       const ver = getVer();
       const effMode = getEffectivePromptMode(ver);
@@ -2717,16 +2801,23 @@
       const fb = ver.userFeedback || [];
       const byPage = new Map();
       fb.forEach(f => {
-        const sid = f.screenId || 'unknown';
-        if (!byPage.has(sid)) byPage.set(sid, []);
-        byPage.get(sid).push(f);
+        const knownId = findScreen(f.screenId)?.id || '';
+        const sid = knownId || (f.screenId || 'unknown');
+        const groupKey = knownId || `${sid}::${f.route || ''}`;
+        if (!byPage.has(groupKey)) byPage.set(groupKey, { sid, route: f.route || findScreen(knownId)?.route || '', items: [] });
+        byPage.get(groupKey).items.push(f);
       });
       const lines = [];
+      const annotatedKnownIds = new Set();
       if (byPage.size) {
         lines.push('批注明细汇总：');
-        [...byPage.entries()].forEach(([sid, items]) => {
-          const sm = getScreen(sid);
-          lines.push(`- 页面「${sm?.name || sid}」(${sm?.route || '#' + sid})，共 ${items.length} 条：`);
+        [...byPage.entries()].forEach(([groupKey, group]) => {
+          const sid = group.sid;
+          const items = group.items;
+          const disp = getScreenDisplay(sid, group.route || items[0]?.route || '');
+          if (disp.isKnown) annotatedKnownIds.add(disp.id);
+          const pluralRoute = disp.route || group.route || ('#' + sid);
+          lines.push(`- 页面「${disp.name}」(${pluralRoute})，共 ${items.length} 条：`);
           items.forEach((f, idx) => {
             const metaParts = [];
             if (f.viewMode === 'prototype') {
@@ -2734,6 +2825,7 @@
               metaParts.push(`视口=${f.viewport === 'h5' ? 'H5 390×844' : '桌面 1440×900'}${f.viewportPx ? `(${f.viewportPx})` : ''}`);
               metaParts.push(`滚动=(${f.scrollX || 0},${f.scrollY || 0})`);
               if (f.themeState && f.themeState !== 'unknown') metaParts.push(`主题=${f.themeState}`);
+              if (Array.isArray(f.issueTags) && f.issueTags.length) metaParts.push(`缺陷标签=${f.issueTags.join('、')}`);
               const te = f.targetElement;
               if (te) {
                 if (te.hitKind) metaParts.push(`命中类型=${te.hitKindLabel || te.hitKind}(${te.hitKind})`);
@@ -2758,7 +2850,7 @@
           });
         });
       }
-      const untouched = (state.config.screens || []).filter(s => !byPage.has(s.id)).map(s => s.name);
+      const untouched = (state.config.screens || []).filter(s => !annotatedKnownIds.has(s.id)).map(s => s.name);
       const untouchedNote = untouched.length ? `未批注页面（禁止改动${effMode === 'proto-cow' ? '，锁定继承' : ''}）：${untouched.join('、')}。` : '';
       const guardrail = [
         '【安全修改护栏】',
@@ -2772,7 +2864,8 @@
       const prompt = `${header}${lines.length ? '\n\n' + lines.join('\n') : ''}\n\n${guardrail}${untouchedNote ? '\n\n' + untouchedNote : ''}`;
       copyText(prompt);
       window.__lastCopiedPrompt = prompt;
-      showToast(effMode === 'direct-src' ? '已复制定向改源码指令（含安全护栏与 Z 轴锚点）' : '已复制按页锁定迭代指令（含安全护栏与 Z 轴锚点）');
+      if (!isStaticMode && ver) void saveFeedbackToDisk(true);
+      showToast(effMode === 'direct-src' ? '已复制定向改源码指令并同步落盘批注' : '已复制按页锁定迭代指令并同步落盘批注');
     };
 
     document.addEventListener('fullscreenchange', () => {

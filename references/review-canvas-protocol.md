@@ -168,6 +168,10 @@ python3 scripts/review_board.py --dir .redesign-board --purge             # 连 
   - 在 `versions/<ver>/manifest.json` 中配置 `reviewAuth`（`storageKey`、`mockApiFile`、`apiPrefix`、`defaultMode` 及 `roles[]` 含 `id`/`label`/`defaultRoute`/`screenIds`/`screenPrefixes`/`session`）。
   - `review_board.py` 提供 `POST /api/review-session` 下发 `__rb_review_role` 与 `__rb_review_mode` Cookie；当处于免登角色且模式为 `mock` 时，对 `apiPrefix`（默认 `/api/v1`）请求按本地 `review-mock-api.json` 最长前缀路由直接回写 JSON/二进制响应，避免因真实后端 401 触发前端 `clearSession()` 退回登录页，同时所有页面资源与 Vite/React 实时渲染仍 100% 走同源代理。
   - 画板「交互原型」视图顶部提供 `#demoSubBar` 外置导航条：一键切换「访客登录 / 创作者 / 代理 / 运营管理」角色，以及在 `免登演示数据` 与 `直连后端` 间切换，并通过下拉菜单与上下页按钮直达全部页面。
-- **双模式本地 AI 迭代指令与防误删护栏（v8.4）**：
+- **双模式本地 AI 迭代指令与防误删护栏（v8.4 / v8.5）**：
   - 右侧栏底部提供 `直接改源码 (src/)` 与 `仅改原型 (锁 src/)` 双模式切换：对挂载真实开发服务的 `diagnosis` 基线（如 `v0`）默认输出允许定向改 `src/` + 回拍 `v(N+1)` 对比的指令；对独立原型版本默认保持 Gate 2 Copy-on-Write 锁 `src/` 协议。
-  - 复制指令包含完整 `hitKind`、`domPath`、`directText`、`bgImageSrc`、`boxItems`、`viewportPx`、`themeState` 及安全护栏（严禁对容器级命中盲删整个父容器；整组命中按整组容器改造；背景图层命中须替换底层媒体资源而非前景文案）。
+  - 复制指令包含完整 `hitKind`、`domPath`、`directText`、`bgImageSrc`、`boxItems`、`viewportPx`、`themeState`、`issueTags` 及安全护栏（严禁对容器级命中盲删整个父容器；整组命中按整组容器改造；背景图层命中须替换底层媒体资源而非前景文案）。
+  - **v8.5 常用缺陷快捷点选与防错增强**：
+    - 批注弹窗内置 `#modalQuickTags` 12 项高频 AI 缺陷快捷标签（如「布局不合理」「没有对齐」「元素间距有问题」「内边距有问题」「H5 适配有问题」「冗余辅助文字太多」等），支持多选并支持**零打字直接确认落盘**（写入 `issueTags[]`，若未写字则自动拼为 `text`）。
+    - 支持 `board-config.json` 的 `routeLabels` 二级子路由中文映射；未登记画板节点（如 `#/partner/orders`、`#/admin/settings`）自动显示真实路由名称，**严禁回退显示为「登录」**；右侧批注卡片点击跳转也按真实路由直达。
+    - 点击「复制给本地 AI」时自动静默同步落盘 `user-feedback.json`，避免忘点保存导致指令与磁盘批注不一致。
