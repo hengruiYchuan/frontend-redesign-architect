@@ -997,8 +997,11 @@
       scrollRestoreTimers = [120, 350, 700].map(ms => setTimeout(run, ms));
       try {
         const frame = $('demoFrame');
-        scrollRestoreLoadHandler = () => { setTimeout(run, 80); clearScrollRestore(); };
-        frame.addEventListener('load', scrollRestoreLoadHandler);
+        scrollRestoreLoadHandler = () => {
+          scrollRestoreLoadHandler = null;
+          scrollRestoreTimers.push(setTimeout(run, 100), setTimeout(run, 320));
+        };
+        frame.addEventListener('load', scrollRestoreLoadHandler, { once: true });
       } catch (e) {}
     }
 
