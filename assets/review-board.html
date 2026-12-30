@@ -938,7 +938,7 @@
       if (state.showAi && Array.isArray(sData.aiNotes)) {
         const cls = ver.type === 'diagnosis' ? 'pin-diag' : 'pin-rat';
         sData.aiNotes.forEach((n, i) => {
-          html += `<button class="pin ${cls}" data-pin-screen="${screenId}" data-pin-kind="ai" style="left:${n.x}%;top:${n.y}%;" title="${esc(n.title)}">${i + 1}</button>`;
+          html += `<button class="pin ${cls}" data-pin-screen="${esc(screenId)}" data-pin-kind="ai" style="left:${n.x}%;top:${n.y}%;" title="${esc(n.title)}">${i + 1}</button>`;
         });
       }
       if (state.showHuman && Array.isArray(ver.userFeedback)) {
@@ -946,9 +946,9 @@
           if (f.screenId !== screenId || f.viewMode === 'prototype') return;
           const label = '评' + (globalIdx + 1);
           if (f.type === 'box') {
-            html += `<div class="box-annot" data-pin-screen="${screenId}" data-pin-kind="human" style="left:${f.x}%;top:${f.y}%;width:${f.w}%;height:${f.h}%;" title="${esc(f.text)}"><span class="box-annot-tag">${label}</span></div>`;
+            html += `<div class="box-annot" data-pin-screen="${esc(screenId)}" data-pin-kind="human" style="left:${f.x}%;top:${f.y}%;width:${f.w}%;height:${f.h}%;" title="${esc(f.text)}"><span class="box-annot-tag">${label}</span></div>`;
           } else {
-            html += `<button class="pin pin-human" data-pin-screen="${screenId}" data-pin-kind="human" style="left:${f.x}%;top:${f.y}%;" title="${esc(f.text)}">${label}</button>`;
+            html += `<button class="pin pin-human" data-pin-screen="${esc(screenId)}" data-pin-kind="human" style="left:${f.x}%;top:${f.y}%;" title="${esc(f.text)}">${label}</button>`;
           }
         });
       }
@@ -981,7 +981,7 @@
       $('versionTabs').innerHTML = state.versions.map(v => {
         const active = v.id === state.currentVersionId;
         const cnt = (v.userFeedback || []).length;
-        return `<button class="btn ${active ? 'active-accent' : ''}" data-ver="${v.id}">${esc(v.label || v.id)}${cnt ? ` (${cnt})` : ''}</button>`;
+        return `<button class="btn ${active ? 'active-accent' : ''}" data-ver="${esc(v.id)}">${esc(v.label || v.id)}${cnt ? ` (${cnt})` : ''}</button>`;
       }).join('');
       $('versionTabs').querySelectorAll('[data-ver]').forEach(b => b.onclick = () => {
         if (state.currentVersionId === b.dataset.ver) return;
@@ -1117,7 +1117,7 @@
       if (matched) title = matched.name;
       else {
         const labels = (state.config && state.config.routeLabels) || {};
-        title = labels[hashKey] || labels[dataKey] || (rawHash ? rawHash : (docTitle || screenId));
+        title = labels[hashKey] || labels[dataKey] || labels[pathKey] || (rawHash ? rawHash : (docTitle || screenId));
       }
       return { screenId, route, title, isKnown: Boolean(matched) };
     }
@@ -1690,8 +1690,9 @@
     function inferRoleForScreen(ver, screenId) {
       const auth = ver && ver.reviewAuth;
       if (!auth || !Array.isArray(auth.roles) || !auth.roles.length) return '';
-      const sm = getScreen(screenId);
-      const route = String(sm?.route || '');
+      const sm = findScreen(screenId);
+      const disp = sm || getScreenDisplay(screenId);
+      const route = String(disp?.route || '');
       for (const r of auth.roles) {
         if (Array.isArray(r.screenIds) && r.screenIds.includes(screenId)) return r.id;
       }
@@ -1773,9 +1774,10 @@
       if (targetScreenId) {
         state.selectedScreenId = targetScreenId;
         state.protoScreenId = targetScreenId;
-        const sm = getScreen(targetScreenId);
-        state.protoRoute = targetRoute || sm?.route || hashPart || '/';
-        state.protoTitle = sm?.name || targetScreenId;
+        const sm = findScreen(targetScreenId);
+        const disp = sm || getScreenDisplay(targetScreenId, targetRoute);
+        state.protoRoute = targetRoute || disp?.route || hashPart || '/';
+        state.protoTitle = disp?.name || targetScreenId;
       }
       renderDemoSubBar(ver);
       renderDemoAnnotations(ver);
@@ -1820,8 +1822,10 @@
           modeBtn.onclick = () => {
             state.reviewMode = (state.reviewMode || 'mock') === 'mock' ? 'live' : 'mock';
             const activeRole = state.reviewRole || 'guest';
-            const curScreen = getScreen(state.protoScreenId || state.selectedScreenId);
-            applyReviewSessionAndNavigate(ver, activeRole, state.protoRoute || curScreen?.route || '/', curScreen?.id || '', true);
+            const curSid = state.protoScreenId || state.selectedScreenId || '';
+            const curSm = findScreen(curSid);
+            const curRoute = state.protoRoute || curSm?.route || getScreenDisplay(curSid).route || '/';
+            applyReviewSessionAndNavigate(ver, activeRole, curRoute, curSm?.id || curSid, true);
             showToast(state.reviewMode === 'mock' ? '已开启免登演示数据（防 401 退登）' : '已切换直连真实后端接口');
           };
         }
@@ -1840,7 +1844,7 @@
       }).join('');
       if (curSid && screens.some(s => s.id === curSid)) sel.value = curSid;
       sel.onchange = () => {
-        const s = getScreen(sel.value);
+        const s = findScreen(sel.value);
         if (!s) return;
         const roleId = inferRoleForScreen(ver, s.id);
         applyReviewSessionAndNavigate(ver, roleId, s.route || '/', s.id);
@@ -1980,7 +1984,7 @@
         const activeVp = state.deviceMode === 'mobile' ? 'h5' : 'desktop';
         const baseCtx = {
           screenId: state.protoScreenId || state.selectedScreenId,
-          route: state.protoRoute || (getScreen(state.selectedScreenId)?.route || ''),
+          route: state.protoRoute || findScreen(state.selectedScreenId)?.route || getScreenDisplay(state.selectedScreenId).route || '',
           viewMode: 'prototype',
           viewport: activeVp
         };
@@ -2098,7 +2102,7 @@
         state.protoRoute = '';
         state.protoTitle = '';
         state.activeFeedbackId = '';
-        const targetSm = getScreen(state.selectedScreenId);
+        const targetSm = findScreen(state.selectedScreenId);
         if (ver.reviewAuth && targetSm && targetSm.id) {
           const targetRole = inferRoleForScreen(ver, targetSm.id);
           applyReviewSessionAndNavigate(ver, targetRole, targetSm.route || '/', targetSm.id, true);
@@ -2353,7 +2357,7 @@
             return `<div class="card fb-card${isActive}" data-fb-id="${esc(f.id)}"${isProto ? ' data-jump-fb="' + esc(f.id) + '"' : ''} style="border-color:rgba(245,158,11,0.35);${isProto ? 'cursor:pointer;' : ''}">
               <div class="row" style="justify-content:space-between;">
                 <strong>评${i+1} · ${esc(sm.name)}</strong>
-                <button class="btn" data-del="${f.id}" style="padding:2px 6px;color:#FCA5A5;">删除</button>
+                <button class="btn" data-del="${esc(f.id)}" style="padding:2px 6px;color:#FCA5A5;">删除</button>
               </div>
               <div class="row" style="gap:4px;flex-wrap:wrap;">
                 <span class="badge badge-warn">${esc(vpLabel)}</span>
@@ -2623,7 +2627,7 @@
           copyText(JSON.stringify(payload, null, 2));
           showToast('静态模式：已复制 user-feedback.json 到剪贴板');
         }
-        return;
+        return true;
       }
       try {
         const res = await fetch('/api/feedback', {
@@ -2632,11 +2636,13 @@
         if (res.ok) {
           const out = await res.json();
           if (!silent) showToast(`已保存 ${out.count} 条批注至 .redesign-board/${out.path}`);
-        } else if (!silent) {
-          showToast('保存失败，请检查本地 review_board.py 服务状态');
+          return true;
         }
+        if (!silent) showToast('保存失败，请检查本地 review_board.py 服务状态');
+        return false;
       } catch (e) {
         if (!silent) showToast('保存失败，请检查本地 review_board.py 服务状态');
+        return false;
       }
     }
 
@@ -2720,8 +2726,8 @@
         state.inspectorTab = 'feedback';
         state.toolMode = 'pan';
         const ver = getVer();
-        const targetSm = getScreen(state.selectedScreenId);
-        if (ver && ver.reviewAuth && targetSm && state.loadedProtoKey) {
+        const targetSm = findScreen(state.protoScreenId || state.selectedScreenId);
+        if (ver && ver.reviewAuth && targetSm && targetSm.id && state.loadedProtoKey) {
           const targetRole = inferRoleForScreen(ver, targetSm.id);
           applyReviewSessionAndNavigate(ver, targetRole, targetSm.route || '/', targetSm.id);
         }
@@ -2780,7 +2786,7 @@
       if (!txt && !tags.length) return showToast('请点选常见问题标签或输入批注内容');
       const ver = getVer();
       ver.userFeedback = ver.userFeedback || [];
-      const newId = 'fb_' + Date.now();
+      const newId = 'fb_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
       const item = { id: newId, ...state.pending, priority: state.prio, text: txt || tags.join('、') };
       if (tags.length) item.issueTags = tags;
       ver.userFeedback.push(item);
@@ -2794,7 +2800,7 @@
       showToast('批注已添加，点击「复制给本地 AI」会自动同步落盘');
     };
     $('saveFeedbackBtn').onclick = () => saveFeedbackToDisk(false);
-    $('copyPromptBtn').onclick = () => {
+    $('copyPromptBtn').onclick = async () => {
       const ver = getVer();
       const effMode = getEffectivePromptMode(ver);
       const nextNum = parseInt(ver.id.replace(/\D/g, '') || '1', 10) + 1;
@@ -2864,8 +2870,9 @@
       const prompt = `${header}${lines.length ? '\n\n' + lines.join('\n') : ''}\n\n${guardrail}${untouchedNote ? '\n\n' + untouchedNote : ''}`;
       copyText(prompt);
       window.__lastCopiedPrompt = prompt;
-      if (!isStaticMode && ver) void saveFeedbackToDisk(true);
-      showToast(effMode === 'direct-src' ? '已复制定向改源码指令并同步落盘批注' : '已复制按页锁定迭代指令并同步落盘批注');
+      const savedOk = isStaticMode ? true : await saveFeedbackToDisk(true);
+      const baseMsg = effMode === 'direct-src' ? '已复制定向改源码指令' : '已复制按页锁定迭代指令';
+      showToast(savedOk ? `${baseMsg}并同步落盘批注` : `${baseMsg}，但自动落盘失败，请检查本地服务`);
     };
 
     document.addEventListener('fullscreenchange', () => {
@@ -2879,7 +2886,8 @@
 
     // Keyboard shortcuts + Space temporary hand tool
     window.addEventListener('keydown', e => {
-      if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
+      const tag = e.target?.tagName || '';
+      if (tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT' || e.target?.isContentEditable) return;
       if (e.code === 'Space' && !state.spaceDown) {
         e.preventDefault();
         state.spaceDown = true;
@@ -2890,7 +2898,7 @@
       if (k === 'f') { e.preventDefault(); toggleFullscreen(); }
       else if (k === 'escape') {
         if (state.isImmersive) toggleFullscreen();
-        state.toolMode = 'pan'; state.pending = null; $('annotModal').style.display = 'none'; renderAll();
+        state.toolMode = 'pan'; state.pending = null; state.pendingIssueTags = []; $('annotModal').style.display = 'none'; $('resetModal').style.display = 'none'; renderAll();
       }
       else if (k === 'v') { setToolMode('pan'); }
       else if (k === 'p') { setToolMode('pin'); }
