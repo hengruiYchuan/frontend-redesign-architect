@@ -289,6 +289,139 @@ VALIDATOR_JS = r"""
     }
   }
 
+  // R11: Off-Centre Margin Drift (centered page/section containers only; skips sidebar app shells)
+  if (!isMobile && vw >= 768) {
+    const hasSidebar = Array.from(document.querySelectorAll("aside, nav[class*='side'], [class*='sidebar']")).some((s) => {
+      if (!isVisible(s)) return false;
+      const sr = s.getBoundingClientRect();
+      return sr.width >= 140 && sr.width <= 380 && sr.height >= vh * 0.5 && sr.left < 60;
+    });
+    if (!hasSidebar) {
+      let offCount = 0;
+      for (const sec of document.querySelectorAll("main, main > section, body > section, .container, [class*='container']")) {
+        if (!isVisible(sec)) continue;
+        const r = sec.getBoundingClientRect();
+        if (r.width < vw * 0.45 || r.width > vw * 0.96 || r.height < 80) continue;
+        const leftM = Math.max(0, r.left);
+        const rightM = Math.max(0, vw - r.right);
+        const diff = Math.abs(leftM - rightM);
+        if (diff > 28 && offCount < 2) {
+          issues.push({
+            rule: "R11_OFF_CENTRE_MARGINS",
+            severity: diff > 64 ? "ERROR" : "WARNING",
+            detail: `${shortLabel(sec)} margins are asymmetric (${Math.round(leftM)}px left vs ${Math.round(rightM)}px right at ${vw}px)`,
+            fix: "Center container with margin-inline: auto or verify intentional asymmetric grid."
+          });
+          offCount++;
+        }
+      }
+    }
+  }
+
+  // R12: Edge-Text Crowding on Narrow/Mobile Viewports (<= 768px)
+  if (vw <= 768) {
+    let edgeCount = 0;
+    for (const el of document.querySelectorAll("h1, h2, h3, h4, p, li, label")) {
+      if (!isVisible(el)) continue;
+      const txt = (el.textContent || "").replace(/\s+/g, " ").trim();
+      if (txt.length < 4) continue;
+      const r = el.getBoundingClientRect();
+      if (r.top > vh * 2.5 || r.width < 24) continue;
+      const minEdge = Math.min(r.left, vw - r.right);
+      if (minEdge >= 0 && minEdge < 12 && edgeCount < 4) {
+        issues.push({
+          rule: "R12_EDGE_TEXT_CROWDING",
+          severity: minEdge < 8 ? "ERROR" : "WARNING",
+          detail: `${shortLabel(el)} sits ${Math.round(minEdge)}px from viewport edge at ${vw}px (min: 12px)`,
+          fix: "Add at least 16px horizontal page/section padding on mobile and tablet widths."
+        });
+        edgeCount++;
+      }
+    }
+  }
+
+  // R13: Vertical Blank-Gap Detection (dead stretches with zero visible content)
+  {
+    const intervals = [];
+    for (const el of document.querySelectorAll("h1, h2, h3, h4, p, img, svg, canvas, video, table, form, button, article, .card")) {
+      if (!isVisible(el)) continue;
+      const r = el.getBoundingClientRect();
+      const top = r.top + window.scrollY;
+      const bot = r.bottom + window.scrollY;
+      if (bot - top < 4 || r.width < 8) continue;
+      intervals.push([top, bot]);
+    }
+    intervals.sort((a, b) => a[0] - b[0]);
+    const merged = [];
+    for (const iv of intervals) {
+      if (!merged.length || iv[0] > merged[merged.length - 1][1]) {
+        merged.push([iv[0], iv[1]]);
+      } else {
+        merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], iv[1]);
+      }
+    }
+    const gapWarn = isMobile ? 280 : 360;
+    const gapErr = isMobile ? 520 : 640;
+    let gapCount = 0;
+    for (let i = 1; i < merged.length; i++) {
+      const gap = merged[i][0] - merged[i - 1][1];
+      if (gap >= gapWarn && gapCount < 2) {
+        issues.push({
+          rule: "R13_VERTICAL_BLANK_GAP",
+          severity: gap >= gapErr ? "ERROR" : "WARNING",
+          detail: `Vertical blank stretch of ${Math.round(gap)}px holds zero visible content (around y=${Math.round(merged[i - 1][1])}px)`,
+          fix: "Tighten section spacing or remove empty spacer/broken media wrapper."
+        });
+        gapCount++;
+      }
+    }
+  }
+
+  // R14: Unprotected Text Over Image/Photo (missing scrim or backdrop)
+  {
+    const imgs = Array.from(document.querySelectorAll("img")).filter((im) => {
+      if (!isVisible(im)) return false;
+      const r = im.getBoundingClientRect();
+      return r.width >= 200 && r.height >= 140 && r.top < vh * 1.5;
+    });
+    let scrimWarn = 0;
+    for (const heading of document.querySelectorAll("h1, h2, h3")) {
+      if (!isVisible(heading) || scrimWarn >= 2) continue;
+      const hr = heading.getBoundingClientRect();
+      for (const im of imgs) {
+        const ir = im.getBoundingClientRect();
+        const ox = Math.min(hr.right, ir.right) - Math.max(hr.left, ir.left);
+        const oy = Math.min(hr.bottom, ir.bottom) - Math.max(hr.top, ir.top);
+        if (ox > hr.width * 0.4 && oy > hr.height * 0.4) {
+          // Check if heading or ancestor has a background/scrim/gradient
+          let hasProtection = false;
+          let cur = heading;
+          while (cur && cur !== document.body) {
+            const cs = getComputedStyle(cur);
+            if ((cs.backgroundImage && cs.backgroundImage !== "none") ||
+                (cs.backdropFilter && cs.backdropFilter !== "none") ||
+                (cs.backgroundColor && cs.backgroundColor !== "rgba(0, 0, 0, 0)" && cs.backgroundColor !== "transparent") ||
+                (cs.textShadow && cs.textShadow !== "none")) {
+              hasProtection = true;
+              break;
+            }
+            cur = cur.parentElement;
+          }
+          if (!hasProtection) {
+            issues.push({
+              rule: "R14_TEXT_OVER_IMAGE_NO_SCRIM",
+              severity: "WARNING",
+              detail: `${shortLabel(heading)} overlaps photo without gradient scrim, backdrop, or solid surface`,
+              fix: "Add a directional gradient scrim or solid contrast plinth behind text overlaid on photography."
+            });
+            scrimWarn++;
+          }
+          break;
+        }
+      }
+    }
+  }
+
   // =========================================================================
   // MOBILE H5 HARD GATE SUITE (390x844 & 375x667)
   // =========================================================================
@@ -548,7 +681,7 @@ VALIDATOR_JS = r"""
 """
 
 
-def run_check(target: str, check_mobile: bool = False, mobile_only: bool = False, allow_qa_controls: bool = False):
+def run_check(target: str, check_mobile: bool = False, mobile_only: bool = False, full_widths: bool = False, a11y_pass: bool = False, motion_probe: str = None, allow_qa_controls: bool = False):
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
@@ -563,11 +696,20 @@ def run_check(target: str, check_mobile: bool = False, mobile_only: bool = False
         url = Path(os.path.abspath(target)).as_uri()
 
     runs_spec = []
-    if not mobile_only:
-        runs_spec.append({"width": 1440, "height": 900, "is_mobile": False, "has_touch": False, "dpr": 1})
-    if check_mobile or mobile_only:
-        runs_spec.append({"width": 390, "height": 844, "is_mobile": True, "has_touch": True, "dpr": 3})
-        runs_spec.append({"width": 375, "height": 667, "is_mobile": True, "has_touch": True, "dpr": 2})
+    if full_widths:
+        runs_spec = [
+            {"width": 1440, "height": 900, "is_mobile": False, "has_touch": False, "dpr": 1},
+            {"width": 1024, "height": 768, "is_mobile": False, "has_touch": False, "dpr": 1},
+            {"width": 768, "height": 1024, "is_mobile": False, "has_touch": True, "dpr": 2},
+            {"width": 390, "height": 844, "is_mobile": True, "has_touch": True, "dpr": 3},
+            {"width": 320, "height": 568, "is_mobile": True, "has_touch": True, "dpr": 2},
+        ]
+    else:
+        if not mobile_only:
+            runs_spec.append({"width": 1440, "height": 900, "is_mobile": False, "has_touch": False, "dpr": 1})
+        if check_mobile or mobile_only:
+            runs_spec.append({"width": 390, "height": 844, "is_mobile": True, "has_touch": True, "dpr": 3})
+            runs_spec.append({"width": 375, "height": 667, "is_mobile": True, "has_touch": True, "dpr": 2})
 
     report = {"target": target, "runs": [], "errors": 0, "warnings": 0}
     with sync_playwright() as p:
@@ -603,7 +745,71 @@ def run_check(target: str, check_mobile: bool = False, mobile_only: bool = False
                     report["errors"] += 1
                 else:
                     report["warnings"] += 1
+            # Optional motion mid-frame & reverse probe (desktop 1440 or first mobile run)
+            if motion_probe and spec["width"] in (1440, 390):
+                probe_res = {"selector": motion_probe, "viewport": f"{spec['width']}x{spec['height']}", "phases": []}
+                try:
+                    loc = page.locator(motion_probe).first
+                    if loc.count() > 0:
+                        for phase_name, do_click, wait_ms in [
+                            ("forward_mid_150ms", True, 150),
+                            ("forward_settled_450ms", False, 300),
+                            ("reverse_mid_150ms", True, 150),
+                            ("reverse_settled_450ms", False, 300),
+                        ]:
+                            if do_click:
+                                loc.click(timeout=3000)
+                            page.wait_for_timeout(wait_ms)
+                            p_eval = page.evaluate(VALIDATOR_JS, {
+                                "isMobile": spec["is_mobile"],
+                                "allowQaControls": allow_qa_controls,
+                            })
+                            p_errs = [i for i in p_eval["issues"] if i["severity"] == "ERROR"]
+                            probe_res["phases"].append({
+                                "phase": phase_name,
+                                "error_count": len(p_errs),
+                                "errors": p_errs[:3],
+                            })
+                            for pe in p_errs:
+                                res["issues"].append({
+                                    "rule": f"MOTION_{phase_name.upper()}_{pe['rule']}",
+                                    "severity": "ERROR",
+                                    "detail": f"[{phase_name}] {pe['detail']}",
+                                    "fix": pe["fix"],
+                                })
+                                report["errors"] += 1
+                    else:
+                        probe_res["warning"] = f"Selector not found: {motion_probe}"
+                except Exception as exc:
+                    probe_res["warning"] = str(exc)[:180]
+                res["motion_probe"] = probe_res
             context.close()
+
+        # Optional reduced-motion + 125% enlarged-type accessibility pass
+        if a11y_pass or full_widths:
+            a11y_ctx = browser.new_context(
+                viewport={"width": 390, "height": 844},
+                is_mobile=True,
+                has_touch=True,
+                device_scale_factor=2,
+                reduced_motion="reduce",
+            )
+            a11y_page = a11y_ctx.new_page()
+            a11y_page.goto(url, wait_until="networkidle", timeout=30000)
+            a11y_page.evaluate("document.documentElement.style.fontSize = '125%';")
+            a11y_page.wait_for_timeout(250)
+            a11y_res = a11y_page.evaluate(VALIDATOR_JS, {
+                "isMobile": True,
+                "allowQaControls": allow_qa_controls,
+            })
+            a11y_res["mode"] = "a11y_reduced_motion_125pct_type"
+            report["runs"].append(a11y_res)
+            for iss in a11y_res["issues"]:
+                if iss["severity"] == "ERROR":
+                    report["errors"] += 1
+                else:
+                    report["warnings"] += 1
+            a11y_ctx.close()
         browser.close()
 
     report["status"] = "FAIL" if report["errors"] > 0 else ("WARN" if report["warnings"] > 0 else "PASS")
@@ -616,11 +822,17 @@ if __name__ == "__main__":
     parser.add_argument("target", help="Local HTML file path or http(s) URL")
     parser.add_argument("--mobile", action="store_true", help="Also validate 390x844 and 375x667 mobile H5 viewports")
     parser.add_argument("--mobile-only", action="store_true", help="Validate only 390x844 and 375x667 mobile H5 viewports")
+    parser.add_argument("--full-widths", action="store_true", help="Sweep 5 widths (1440/1024/768/390/320) + reduced-motion 125%% type a11y pass")
+    parser.add_argument("--a11y-pass", action="store_true", help="Run reduced-motion + 125%% enlarged-type resilience check")
+    parser.add_argument("--motion-probe", default=None, help="CSS selector to click and verify at 150ms mid-motion, 450ms settled, and reverse toggle")
     parser.add_argument("--allow-qa-controls", action="store_true", help="Skip R10 leaked QA state-switcher check")
     args = parser.parse_args()
     sys.exit(run_check(
         args.target,
         check_mobile=args.mobile,
         mobile_only=args.mobile_only,
+        full_widths=args.full_widths,
+        a11y_pass=args.a11y_pass,
+        motion_probe=args.motion_probe,
         allow_qa_controls=args.allow_qa_controls,
     ))

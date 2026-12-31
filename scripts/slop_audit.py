@@ -90,7 +90,7 @@ def audit_html(path: Path) -> int:
     if dot_chains:
         add_reflex("REFLEX-04", f"Found {len(dot_chains)} long middle-dot meta chains (>=3 dots).")
 
-    cliches = re.findall(r"\b(Elevate|Seamless|Unleash|Next-Gen|Acme|John Doe)\b", text, flags=re.I)
+    cliches = re.findall(r"\b(Elevate|Seamless|Unleash|Next-Gen|Revolutionize|Supercharge|Game-Changing|Acme|John Doe)\b", text, flags=re.I)
     if cliches:
         add_reflex("REFLEX-05", f"Found AI cliché copy: {sorted(set(cliches))}.")
 
@@ -101,6 +101,10 @@ def audit_html(path: Path) -> int:
     blur_blobs = re.findall(r"blur\(\s*(8[0-9]|9[0-9]|[1-9]\d{2,})px\s*\)", text)
     if len(blur_blobs) >= 2:
         add_reflex("REFLEX-07", f"Found {len(blur_blobs)} giant background glow blobs (blur >= 80px).")
+
+    cn_copy_slop = re.findall(r"(全链路赋能|一站式打造|颠覆性体验|重塑未来|重新定义|极致丝滑|智能赋能|释放无限可能|开启全新篇章)", text)
+    if cn_copy_slop:
+        add_reflex("REFLEX-08", f"Found Chinese AI-slop marketing copy: {sorted(set(cn_copy_slop))}. See references/ux-copywriting-craft.md.")
 
     print(f"=== Slop Audit: {path.name} ===")
     for w in waived:
